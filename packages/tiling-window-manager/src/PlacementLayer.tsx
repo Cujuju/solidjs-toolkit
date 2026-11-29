@@ -26,6 +26,8 @@ export function PlacementLayer(props: {
   root: TileNode;
   size: TileSize;
   options: TileLayoutOptions;
+  /** The tree and size a placement on `targetId` is planned and committed on, when it differs from the shown one. */
+  prepare?: (targetId: string) => { root: TileNode; size: TileSize };
   placing: Placing;
   mode: PlacementMode;
   growHeight: boolean;
@@ -46,13 +48,15 @@ export function PlacementLayer(props: {
     const before = computeTileLayout(props.root, props.size, props.options);
     const hit = tileHitAt(slotRects(before), event.clientX - area.left, event.clientY - area.top, props.tabs ? TAB_ZONES : SPLIT_ZONES);
     if (!hit) return null;
-    return { targetId: hit.targetId, side: hit.zone, plan: planFor(hit.targetId, hit.zone, before) };
+    return { targetId: hit.targetId, side: hit.zone, plan: planFor(hit.targetId, hit.zone) };
   };
-  const planFor = (targetId: string, zone: DropZone, before = computeTileLayout(props.root, props.size, props.options)): InsertionPlan => {
-    if (zone === 'center') return planTab(props.root, props.placing.id, targetId, props.size, props.options);
+  // Hit-testing uses the shown layout; the plan uses the tree the commit edits.
+  const planFor = (targetId: string, zone: DropZone): InsertionPlan => {
+    const { root, size } = props.prepare?.(targetId) ?? { root: props.root, size: props.size };
+    if (zone === 'center') return planTab(root, props.placing.id, targetId, size, props.options);
     return props.mode === 'reflow'
-      ? planReflow(props.root, props.placing.id, targetId, zone, props.size, props.options, props.growHeight)
-      : planInsertion(props.root, props.placing.id, targetId, zone, props.size, props.options, before);
+      ? planReflow(root, props.placing.id, targetId, zone, size, props.options, props.growHeight)
+      : planInsertion(root, props.placing.id, targetId, zone, size, props.options);
   };
 
   const commit = (chosen: Target | null) => {

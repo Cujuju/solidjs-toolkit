@@ -1,5 +1,5 @@
 import { computeTileLayout, minimumSize, type LayoutRect, type TileLayout, type TileLayoutOptions, type TileSize } from './layout.js';
-import { dock, insertTile, swapTiles } from './tileEdits.js';
+import { addToTabs, dock, insertTile, swapTiles } from './tileEdits.js';
 import {
   dropZoneAt, EVEN_SPLIT_PARTS, findSlot, slotKey, splitAxis, UNIT_SHARE,
   type DockSide, type DropZone, type InsertionShares, type TileNode,
@@ -95,6 +95,20 @@ export function planTab(root: TileNode, insertedId: string, targetId: string, si
     ? { valid: true, rect: target, targetRect: target } : { valid: false, reason: TOO_SMALL, rect: target };
 }
 
+/** A tree that would squeeze a tile below its minimum is no target; with `growHeight` only the width is fixed. */
+function fitsMinimum(next: TileNode, size: TileSize, options: TileLayoutOptions, growHeight: boolean): boolean {
+  const minimum = minimumSize(next, options);
+  return minimum.width <= size.width + RECT_TOLERANCE_PX && (growHeight || minimum.height <= size.height + RECT_TOLERANCE_PX);
+}
+
+/** The tree with `movedId` merged into `targetId`'s slot as a tab, or null when it changes nothing or does not fit. */
+export function planTabMerge(
+  root: TileNode, movedId: string, targetId: string, size: TileSize, options: TileLayoutOptions, growHeight = false,
+): TileNode | null {
+  const next = addToTabs(root, movedId, targetId);
+  return next !== root && fitsMinimum(next, size, options, growHeight) ? next : null;
+}
+
 /** The rendered result of moving a tile: the real dock or swap, laid out. Null when the move changes nothing. */
 export function planMove(
   root: TileNode, movedId: string, targetId: string, zone: DropZone, size: TileSize, options: TileLayoutOptions, growHeight = false,
@@ -104,10 +118,8 @@ export function planMove(
   if (!source || !target || (zone === 'center' && source.slot === target.slot)) return null;
   // The centre swaps with what the target slot shows: its active tab.
   const next = zone === 'center' ? swapTiles(root, movedId, slotKey(target.slot)) : dock(root, movedId, targetId, zone);
-  if (next === root) return null;
-  // A move that would squeeze a tile below its minimum is no target.
+  if (next === root || !fitsMinimum(next, size, options, growHeight)) return null;
   const minimum = minimumSize(next, options);
-  if (minimum.width > size.width + RECT_TOLERANCE_PX || (!growHeight && minimum.height > size.height + RECT_TOLERANCE_PX)) return null;
   const after = computeTileLayout(next, { width: size.width, height: Math.max(size.height, minimum.height) }, options);
   const rect = after.tiles.get(movedId);
   const targetRect = after.tiles.get(targetId);

@@ -31,6 +31,25 @@ describe('layout', () => {
     expect(valueAt(layout.handles, 0).sizes).toEqual([3.75, 6.25]);
   });
 
+  it('fits a collapsed column slot at bar height without lending its share', () => {
+    const barPx = 32;
+    const height = 242;
+    const root = col([100, 200], { kind: 'tile', id: 'a', collapsed: { edge: 'top' } }, t('b'));
+    const layout = computeTileLayout(root, { width: 400, height }, { ...options(), barPx, columnCollapseShrinks: true });
+    expect(layout.tiles.get('a')?.height).toBe(barPx);
+    expect(layout.tiles.get('b')?.height).toBe(height - GAP - barPx);
+    // Peeks toward the neighbour that would hold it in share mode.
+    expect(valueAt(layout.slots, 0).peekEdge).toBe('top');
+  });
+
+  it('keeps share collapse in a nested column when the top-level column shrinks', () => {
+    const root = col([2, 1], row([1, 1], col([1, 1], { kind: 'tile', id: 'a', collapsed: { edge: 'top' } }, t('b')), t('c')), t('d'));
+    const size = { width: 400, height: 310 };
+    const opts = { ...options(), barPx: 32 };
+    expect(computeTileLayout(root, size, { ...opts, columnCollapseShrinks: true }).slots)
+      .toEqual(computeTileLayout(root, size, opts).slots);
+  });
+
   it('resizes between the two sides only, stopping at a minimum', () => {
     const root = row([1, 1, 1], t('a'), t('b'), t('c'));
     const layout = computeTileLayout(root, { width: 320, height: 100 }, options({ b: 50 }));

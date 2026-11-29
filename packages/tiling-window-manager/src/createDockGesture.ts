@@ -53,7 +53,8 @@ export function createDockGesture(deps: {
   targets: () => ReadonlyMap<string, LayoutRect>;
   /** A target the moved tile can never drop on: its own single-tile slot. */
   exclude: (movedId: string) => string | undefined;
-  canDrop: (movedId: string, targetId: string, zone: DropZone) => boolean;
+  /** `tab`: a drop on the target's tab header, which merges rather than docks or swaps. */
+  canDrop: (movedId: string, targetId: string, zone: DropZone, tab?: boolean) => boolean;
   onDrop: (movedId: string, targetId: string, zone: DropZone) => void;
   /** Set when tab groups are on: a tab-target drop joins the target as a tab. */
   onTab?: (movedId: string, targetId: string) => void;
@@ -113,7 +114,7 @@ export function createDockGesture(deps: {
     const release = (next: PointerEvent) => batch(() => {
       const leftWindow = dragging() !== null && !insideViewport(next);
       const hit = dragging() ? hitTest(movedId, next) : null;
-      const target = hit && deps.canDrop(movedId, hit.targetId, hit.zone) ? hit : null;
+      const target = hit && deps.canDrop(movedId, hit.targetId, hit.zone, !!hit.tabRect) ? hit : null;
       finish();
       if (leftWindow && deps.onDropOutside) {
         deps.onDropOutside(movedId, next);

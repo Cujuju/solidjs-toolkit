@@ -52,6 +52,8 @@ export interface TileLayoutOptions {
   barPx?: number;
   /** Width of a slot collapsed in a row; defaults to `DEFAULT_COLLAPSED_PX`. */
   stripPx?: number;
+  /** A collapsed slot in the top-level column shortens the content height in push mode. */
+  columnCollapseShrinks?: boolean;
   /** Shares of one split under a live drag, shown before they are committed. */
   draft?: { split: TileSplit; sizes: number[] } | null;
 }
@@ -127,9 +129,9 @@ export function computeTileLayout(root: TileNode | undefined, size: TileSize, op
   const splitSpaces = new Map<TileSplit, { shareSpacePx: number; totalShare: number }>();
   const bounds = { width: Math.max(0, size.width), height: Math.max(0, size.height) };
 
-  function lengths(split: TileSplit, rect: LayoutRect) {
+  function lengths(split: TileSplit, rect: LayoutRect, shrinks: boolean) {
     const collapsed = collapsedIndices(split);
-    const holders = shareHolders(split);
+    const holders = shrinks ? new Map<number, number>() : shareHolders(split);
     const shown = viewShares(split, holders).map((share, i) => (collapsed.has(i) ? null : share));
     const axis = split.dir === 'row' ? 'width' : 'height';
     const gapPx = Math.min(options.gapPx, rect[axis] / (split.children.length - 1));
@@ -139,6 +141,13 @@ export function computeTileLayout(root: TileNode | undefined, size: TileSize, op
     holders.forEach((holder) => { strips[holder] = valueAt(strips, holder) + bar; });
     // Own pixels ignore collapse flags, so a toggle moves only the toggled slot and its holder.
     const openMins = split.children.map((child) => minimumSize(child, options, true)[axis]);
+    if (shrinks) {
+      const mins = split.children.map((child, i) => collapsed.has(i) ? 0 : minimumSize(child, options)[axis]);
+      const space = Math.max(0, available - collapsed.size * bar);
+      const own = distribute(shown.map((share) => share ?? 0), mins, space);
+      const allocated = own.px.map((px, i) => collapsed.has(i) ? bar : px);
+      return { holders, shown, gapPx, fundedPx: strips, allocated, own: collapsed.size ? null : own, openMins };
+    }
     if (openMins.reduce((sum, min) => sum + min, 0) <= available) {
       const own = distribute(split.sizes, openMins, available);
       const allocated = own.px.map((px, i) => (collapsed.has(i) ? bar : px));
@@ -166,7 +175,8 @@ export function computeTileLayout(root: TileNode | undefined, size: TileSize, op
       return;
     }
     const split = options.draft?.split === node ? { ...node, sizes: options.draft.sizes } : node;
-    const { holders, shown, allocated, gapPx, fundedPx, own, openMins } = lengths(split, rect);
+    const shrinks = !!options.columnCollapseShrinks && path.length === 0 && split.dir === 'column';
+    const { holders, shown, allocated, gapPx, fundedPx, own, openMins } = lengths(split, rect, shrinks);
     const horizontal = split.dir === 'row';
     const axis = horizontal ? 'width' : 'height';
     const start = horizontal ? 'x' : 'y';
@@ -178,7 +188,7 @@ export function computeTileLayout(root: TileNode | undefined, size: TileSize, op
     const basis = own ? (own.clamped ? own.px.map((px) => px * total / shareSpace) : split.sizes)
       : shown.map((share, i) => (share === null ? valueAt(split.sizes, i) : (valueAt(allocated, i) + valueAt(fundedPx, i)) * total / shareSpace));
     const valid = shareSpace > 0 && basis.every((share) => Number.isFinite(share) && share > 0);
-    const sizes = !valid ? [...split.sizes] : own ? [...basis] : ownShares(split, basis, holders);
+    const sizes = !valid ? [...split.sizes] : own || shrinks ? [...basis] : ownShares(split, basis, holders);
     let offset = 0;
     const childRects = allocated.map((length) => {
       const childRect: LayoutRect = { ...rect, [start]: rect[start] + offset, [axis]: length };
@@ -188,7 +198,7 @@ export function computeTileLayout(root: TileNode | undefined, size: TileSize, op
     let a = -1;
     split.children.forEach((child, i) => {
       const childRect = valueAt(childRects, i);
-      visit(child, childRect, [...path, i], shown[i] === null, shown[i] === null ? peekEdgeOf(split, i, holders) : null);
+      visit(child, childRect, [...path, i], shown[i] === null, shown[i] === null ? peekEdgeOf(split, i, shrinks ? undefined : holders) : null);
       if (shown[i] !== null) a = i;
       const b = shown.findIndex((value, index) => index > i && value !== null);
       if (a === -1 || b === -1) return;
