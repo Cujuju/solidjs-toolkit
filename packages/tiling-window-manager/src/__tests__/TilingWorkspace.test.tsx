@@ -536,15 +536,25 @@ describe('TilingWorkspace', () => {
     expect(onLayoutChange).toHaveBeenCalledTimes(docks ? 1 : 0);
   });
 
-  it('keeps the owner’s min-height beside the tiles’ minimums in push mode', () => {
+  it.each([['a length', '400px'], ['a keyword', 'inherit']])('keeps the owner’s min-height as written in push mode: %s', (_, own) => {
     const stack: TileNode = { kind: 'split', dir: 'column', sizes: [1, 1], children: [t('a'), t('b')] };
     const { container } = render(() => (
-      <TilingWorkspace layout={stack} onLayoutChange={() => {}} gapPx={GAP} verticalResize="push" style={{ 'min-height': '400px' }}
+      <TilingWorkspace layout={stack} onLayoutChange={() => {}} gapPx={GAP} verticalResize="push" style={{ 'min-height': own }}
         minSize={() => ({ width: MIN, height: MIN })}>
         {(tile) => <div>{tile.id}</div>}
       </TilingWorkspace>
     ));
-    expect((container.firstElementChild as HTMLElement).style.minHeight).toBe(`max(400px, ${2 * MIN + GAP}px)`);
+    expect((container.firstElementChild as HTMLElement).style.minHeight).toBe(own);
+  });
+
+  it('sets the tiles’ minimums as min-height in push mode when the owner sets none', () => {
+    const stack: TileNode = { kind: 'split', dir: 'column', sizes: [1, 1], children: [t('a'), t('b')] };
+    const { container } = render(() => (
+      <TilingWorkspace layout={stack} onLayoutChange={() => {}} gapPx={GAP} verticalResize="push" minSize={() => ({ width: MIN, height: MIN })}>
+        {(tile) => <div>{tile.id}</div>}
+      </TilingWorkspace>
+    ));
+    expect((container.firstElementChild as HTMLElement).style.minHeight).toBe(`${2 * MIN + GAP}px`);
   });
 
   it('renders and folds at the tiles’ minimums when an automatic push height measures below them', () => {

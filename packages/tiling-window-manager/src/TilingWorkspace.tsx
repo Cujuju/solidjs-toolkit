@@ -127,13 +127,9 @@ export function TilingWorkspace(props: TilingWorkspaceProps) {
   const fixedHeight = () => pushDraft()?.heightPx ?? (props.heightPx === undefined ? undefined : Math.max(props.heightPx, minHeight(), props.minHeightPx ?? 0));
   /** Push mode lays out at least the minimums even before the box's min-height is measured, so folds record rendered pixels. */
   const layoutSize = () => ({ width: size().width, height: pushes() ? fixedHeight() ?? Math.max(size().height, minHeight()) : size().height });
-  /** The box's min-height: the tree's minimums, and the owner's own min-height when set. */
-  const minHeightStyle = (): JSX.CSSProperties => {
-    const min = minHeight();
-    const own = props.style?.['min-height'];
-    if (!min) return {};
-    return { 'min-height': own === undefined ? `${min}px` : `max(${String(own)}, ${min}px)` };
-  };
+  /** The box's min-height is the tree's minimums unless the owner's `style` sets one, which wins as written. */
+  const minHeightStyle = (): JSX.CSSProperties =>
+    (minHeight() && props.style?.['min-height'] === undefined ? { 'min-height': `${minHeight()}px` } : {});
   const trailing = createTrailingSpace({ container: () => container, heightPx: fixedHeight });
   const endDraft = (next: ResizeDraft) => {
     const previous = draft();
