@@ -101,6 +101,16 @@ describe('press effects', () => {
   });
 });
 
+describe('eye appearance', () => {
+  it('drops the track in the on state too', () => {
+    const body = ruleBody('.ctp-root[data-appearance="eye"][aria-checked="true"]');
+    expect(body).toMatch(/background:\s*transparent/);
+    const { dispose, toggle } = renderToggle({ appearance: 'eye', enabled: true, onToggle: () => {} });
+    expect(toggle().matches('.ctp-root[data-appearance="eye"][aria-checked="true"]')).toBe(true);
+    dispose();
+  });
+});
+
 describe('dot geometry contract', () => {
   it('the default dot sizes itself from the track, so a percentage height works', () => {
     const body = ruleBody('.ctp-dot');

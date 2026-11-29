@@ -30,6 +30,7 @@ const [on, setOn] = createSignal(false);
 |---|---|---|
 | `enabled` | (required) | Controlled on/off state. |
 | `onToggle` | (required) | Fired on click / Space keypress. |
+| `appearance` | `'pill'` | `'eye'` renders a bare eye, slashed when off (see below). |
 | `indeterminate` | `false` | Renders a "mixed" visual state (centered, dimmed dot) and emits `aria-checked="mixed"` for partially-selected group toggles. `enabled` is still the prediction of what the next commit would set; consumer decides target state in `onToggle`. |
 | `size` | `'md'` | `'xs'` (24×12), `'sm'` (28×14), `'md'` (32×18), `'lg'` (40×22). |
 | `width`, `height`, `dotSize` | (preset) | Raw overrides. Numbers → px; strings are CSS lengths (`'2rem'`, `'50%'`, `'calc(…)'`). See the percentage note below. |
@@ -50,6 +51,28 @@ height whatever unit produced it. A percentage `width` is not: the dot slides vi
 `transform: translateX(…)`, where a percentage resolves against the *dot's* own
 width, not the pill's — so use an absolute length for `width` (and for `height`
 when you also pass an explicit `dotSize`, which is centred against it).
+
+## Eye appearance
+
+```tsx
+<PillToggle appearance="eye" enabled={visible()} onToggle={() => setVisible(!visible())} size="xs" ariaLabel="Grid layer" />
+```
+
+A visibility switch: an eye while on, a slashed eye while off, cross-faded over the
+animation's duration. Same `role="switch"`, keyboard and click-propagation behaviour
+as the pill. Square box: `xs` 16 · `sm` 20 · `md` 24 · `lg` 32 px. The track, dot,
+icon, colour, press-effect and `indeterminate` props do not apply. Theme it with:
+
+```css
+.my-row {
+  --tp-eye-on-color: currentColor;  /* eye colour; defaults to the host text colour */
+  --tp-eye-off-color: currentColor; /* slashed-eye colour */
+  --tp-eye-on-opacity: 1;
+  --tp-eye-off-opacity: 1;
+  --tp-eye-focus-ring-offset: 1px;
+  --tp-eye-focus-ring-radius: 4px;
+}
+```
 
 ## Animation preset defaults
 
