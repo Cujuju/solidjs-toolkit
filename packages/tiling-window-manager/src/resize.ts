@@ -56,7 +56,9 @@ export function resizedShares(handle: LayoutHandle, deltaPx: number, snap: Resiz
   const free = Math.max(low, Math.min(high, deltaPx / pxPerShare));
   const snapped = snappedShare(current, current + free, RESIZE_STEP_RATIO * total, current + low, current + high, snap);
   const delta = snapped === undefined ? free : snapped - current;
-  if (delta === 0) return stored;
+  // A divider moves only the way it is pushed; clamping or snapping back into bounds is no move.
+  const pushed = Math.sign(snap.kind === 'by' ? snap.steps : deltaPx);
+  if (delta === 0 || Math.sign(delta) !== pushed) return stored;
   const [gainer, loser] = delta >= 0 ? [a, b] : [b, a];
   return tradeShares(split, gainer, loser, Math.abs(delta), floors);
 }

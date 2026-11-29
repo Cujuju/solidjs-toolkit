@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computeTileLayout, equalisedShares, resizedShares, type LayoutRect } from '../layout.js';
+import { computeTileLayout, equalisedShares, RESIZE_KEY_STEPS, resizedShares, type LayoutRect } from '../layout.js';
 import { planInsertion, planMove, planReflow, tileHitAt, TOO_SMALL } from '../plan.js';
 import { insertTile } from '../tileEdits.js';
 import type { TileNode, TileSplit } from '../tileTree.js';
@@ -57,6 +57,16 @@ describe('layout', () => {
     const betweenBC = defined(handles.find((handle) => handle.a === 1 && handle.b === 2), 'b/c divider');
     // b is already at its minimum, so it cannot give way.
     expect(resizedShares(betweenBC, -10)).toEqual([12, 12, 200]);
+  });
+
+  it.each([
+    ['a snapped drag', -10, { kind: 'nearest' } as const],
+    ['a keyboard step', 0, { kind: 'by', steps: -RESIZE_KEY_STEPS } as const],
+  ])('never moves a blocked divider against %s', (_name, deltaPx, snap) => {
+    const narrow = row([12, 12, 200], { kind: 'tile', id: 'a', collapsed: { edge: 'left' } }, t('b'), t('c'));
+    const { handles } = computeTileLayout(narrow, { width: 236, height: 100 }, { gapPx: 6, minSizes: new Map(['a', 'b', 'c'].map((id) => [id, { width: 10, height: 10 }])), stripPx: 32 });
+    const betweenBC = defined(handles.find((handle) => handle.a === 1 && handle.b === 2), 'b/c divider');
+    expect(resizedShares(betweenBC, deltaPx, snap)).toEqual([12, 12, 200]);
   });
 
   it('keeps share collapse in a nested column when the top-level column shrinks', () => {
