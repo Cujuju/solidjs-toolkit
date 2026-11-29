@@ -1,3 +1,4 @@
+/// <reference types="vite/client" />
 import { cleanup, fireEvent, render } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -547,14 +548,20 @@ describe('TilingWorkspace', () => {
     expect((container.firstElementChild as HTMLElement).style.minHeight).toBe(own);
   });
 
-  it('sets the tiles’ minimums as min-height in push mode when the owner sets none', () => {
+  it('offers the tiles’ minimums as an overridable default min-height in push mode', () => {
     const stack: TileNode = { kind: 'split', dir: 'column', sizes: [1, 1], children: [t('a'), t('b')] };
     const { container } = render(() => (
       <TilingWorkspace layout={stack} onLayoutChange={() => {}} gapPx={GAP} verticalResize="push" minSize={() => ({ width: MIN, height: MIN })}>
         {(tile) => <div>{tile.id}</div>}
       </TilingWorkspace>
     ));
-    expect((container.firstElementChild as HTMLElement).style.minHeight).toBe(`${2 * MIN + GAP}px`);
+    const { style } = container.firstElementChild as HTMLElement;
+    // No inline min-height, so a host class still wins over styles.css's `.twm` default.
+    expect(style.minHeight).toBe('');
+    expect(style.getPropertyValue('--twm-min-height')).toBe(`${2 * MIN + GAP}px`);
+    // jsdom applies no stylesheet, so the `.twm` rule is checked in source.
+    const css = import.meta.glob('../styles.css', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
+    expect(css['../styles.css']).toMatch(/\.twm \{[^}]*min-height: var\(--twm-min-height, 0\);/);
   });
 
   it('renders and folds at the tiles’ minimums when an automatic push height measures below them', () => {

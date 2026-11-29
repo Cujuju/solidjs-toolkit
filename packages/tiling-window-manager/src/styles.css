@@ -5,7 +5,8 @@
 .twm {
   position: relative;
   min-width: 0;
-  min-height: 0;
+  /* Push mode sets the tiles' minimums here; host CSS can override it. */
+  min-height: var(--twm-min-height, 0);
   overflow: hidden;
 }
 /* A growing workspace shows a preview that reaches below its current height. */

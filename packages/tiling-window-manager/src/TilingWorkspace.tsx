@@ -80,7 +80,9 @@ export interface TilingWorkspaceProps {
 
 const box = (rect: LayoutRect) => ({ left: `${rect.x}px`, top: `${rect.y}px`, width: `${rect.width}px`, height: `${rect.height}px` });
 const ZERO_RECT: LayoutRect = { x: 0, y: 0, width: 0, height: 0 };
-const COLLAPSE_OFF: CollapsePermission = { allowed: false, reason: 'Collapsing is off' };
+/** Push mode's minimum height, read by `.twm`'s min-height in styles.css. */
+const MIN_HEIGHT_VAR = '--twm-min-height';
+const COLLAPSE_OFF: CollapsePermission ={ allowed: false, reason: 'Collapsing is off' };
 const PUSH_COLLAPSE_ALONE: CollapsePermission = { allowed: false, reason: 'Push mode collapses one tile at a time' };
 
 /** Split-pane tiles that the user resizes, drags to re-dock and adds by pointing at a spot. Controlled by `layout`. */
@@ -127,9 +129,12 @@ export function TilingWorkspace(props: TilingWorkspaceProps) {
   const fixedHeight = () => pushDraft()?.heightPx ?? (props.heightPx === undefined ? undefined : Math.max(props.heightPx, minHeight(), props.minHeightPx ?? 0));
   /** Push mode lays out at least the minimums even before the box's min-height is measured, so folds record rendered pixels. */
   const layoutSize = () => ({ width: size().width, height: pushes() ? fixedHeight() ?? Math.max(size().height, minHeight()) : size().height });
-  /** The box's min-height is the tree's minimums unless the owner's `style` sets one, which wins as written. */
-  const minHeightStyle = (): JSX.CSSProperties =>
-    (minHeight() && props.style?.['min-height'] === undefined ? { 'min-height': `${minHeight()}px` } : {});
+  /** growHeight owns the box's min-height; push mode offers the tiles' minimums as a default that host CSS or `style` overrides. */
+  const minHeightStyle = (): JSX.CSSProperties => {
+    const min = minHeight();
+    if (!min) return {};
+    return props.growHeight ? { 'min-height': `${min}px` } : { [MIN_HEIGHT_VAR]: `${min}px` };
+  };
   const trailing = createTrailingSpace({ container: () => container, heightPx: fixedHeight });
   const endDraft = (next: ResizeDraft) => {
     const previous = draft();
