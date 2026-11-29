@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { computeTileLayout, equalisedShares, RESIZE_KEY_STEPS, resizedShares, type LayoutRect } from '../layout.js';
-import { planInsertion, planMove, planReflow, tileHitAt, TOO_SMALL } from '../plan.js';
+import { planInsertion, planMove, planReflow, planTab, tileHitAt, TOO_SMALL } from '../plan.js';
 import { insertTile } from '../tileEdits.js';
 import type { TileNode, TileSplit } from '../tileTree.js';
 import { defined, valueAt } from '../../../_shared/testing.js';
@@ -49,6 +49,13 @@ describe('layout', () => {
     expect(tiles.get('a')?.width).toBeCloseTo(strip, PX_DIGITS);
     expect(tiles.get('b')?.width).toBeGreaterThanOrEqual(10);
     expect(tiles.get('c')?.width).toBeGreaterThanOrEqual(10);
+  });
+
+  it('refuses a new tab when the tree, with its target reopened, is squeezed below its minimums', () => {
+    // The workspace plans a tab on a folded target with the target reopened; a 180 + gap + b 180 needs 370 px.
+    const reopened = row([180, 180], t('a'), t('b'));
+    const opts = { gapPx: GAP, minSizes: new Map([['a', { width: 180, height: 0 }], ['b', { width: 180, height: 0 }], ['n', { width: 120, height: 0 }]]) };
+    expect(planTab(reopened, 'n', 'b', { width: 310, height: 100 }, opts)).toMatchObject({ valid: false, reason: TOO_SMALL });
   });
 
   it('keeps the stored shares when a divider drag cannot move', () => {

@@ -6,7 +6,7 @@ import {
 } from './tileTree.js';
 
 /** A millionth of a CSS pixel permits float roundoff, never a visible neighbour resize. */
-const RECT_TOLERANCE_PX = 0.000001;
+export const RECT_TOLERANCE_PX = 0.000001;
 const matches = (a: LayoutRect, b: LayoutRect) => (['x', 'y', 'width', 'height'] as const)
   .every((key) => Math.abs(a[key] - b[key]) <= RECT_TOLERANCE_PX);
 const fits = (rect: LayoutRect, minimum: TileSize) =>
@@ -87,11 +87,17 @@ export function planReflow(
   return rect && targetRect ? { valid: true, rect, targetRect } : unavailable(UNAVAILABLE);
 }
 
-/** Plans adding a tile as a new tab on `targetId`'s slot: nothing moves, so it only has to fit the slot. */
-export function planTab(root: TileNode, insertedId: string, targetId: string, size: TileSize, options: TileLayoutOptions): InsertionPlan {
+/**
+ * Plans adding a tile as a new tab on `targetId`'s slot: it has to fit the slot, and the tree has to fit
+ * its minimums, since adding a tab reopens a folded target.
+ */
+export function planTab(
+  root: TileNode, insertedId: string, targetId: string, size: TileSize, options: TileLayoutOptions, growHeight = false,
+): InsertionPlan {
   const target = computeTileLayout(root, size, options).tiles.get(targetId);
   if (!target || !findSlot(root, targetId) || findSlot(root, insertedId)) return { valid: false, reason: UNAVAILABLE, rect: target ?? { x: 0, y: 0, ...size } };
-  return fits(target, options.minSizes.get(insertedId) ?? { width: 0, height: 0 })
+  const fitsTree = fitsMinimum(insertTile(root, insertedId, targetId, 'center'), size, options, growHeight);
+  return fitsTree && fits(target, options.minSizes.get(insertedId) ?? { width: 0, height: 0 })
     ? { valid: true, rect: target, targetRect: target } : { valid: false, reason: TOO_SMALL, rect: target };
 }
 

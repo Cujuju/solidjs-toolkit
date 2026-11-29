@@ -132,6 +132,14 @@ it('equalises open column heights without changing a collapsed slot’s come-bac
   expect(next).toMatchObject({ sizes: [250, saved, 250] });
 });
 
+it('leaves the tree alone when equalising a divider that is already even', () => {
+  const folded = col([100, 100, 100], { kind: 'tile', id: 'a', collapsed: { edge: 'top' } }, t('b'), t('c'));
+  // Rendered at a 320 px floor, the open tiles stretch evenly past their stored heights.
+  const layout = computeTileLayout(folded, { width: WIDTH, height: 320 }, collapseOptions);
+  const handle = defined(layout.handles.find((entry) => entry.a === 1 && entry.b === 2), 'b/c divider');
+  expect(equalisedPush(folded, layout, handle)).toBe(folded);
+});
+
 it('keeps both divider neighbours above their minimums without resizing a third tile', () => {
   const strip = { kind: 'tile', id: 'strip', collapsed: { edge: 'bottom' } } as const;
   const root = col([200, 150, 100, 300], t('a'), strip, t('b'), t('c'));

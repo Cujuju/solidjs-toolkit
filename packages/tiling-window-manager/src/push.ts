@@ -1,4 +1,5 @@
 import { computeTileLayout, DEFAULT_COLLAPSED_PX, minimumSize, type LayoutHandle, type TileLayout, type TileLayoutOptions, type TileSize } from './layout.js';
+import { RECT_TOLERANCE_PX } from './plan.js';
 import { canCollapse, collapsedIndices, setSlotCollapsed, type CollapsePermission } from './tileCollapse.js';
 import { removeTile, resizeSplit } from './tileEdits.js';
 import { EVEN_SPLIT_PARTS, findSlot, nodeAt, slotIds, type CollapseEdge, type TileNode, type TilePath, type TileSplit } from './tileTree.js';
@@ -38,6 +39,8 @@ export function equalisedPush(root: TileNode, layout: TileLayout, handle: Layout
   if (!sizes) throw new Error('Push divider has no column heights');
   const total = valueAt(sizes, a) + valueAt(sizes, b);
   const first = Math.max(valueAt(minimums, a), Math.min(total / EVEN_SPLIT_PARTS, total - valueAt(minimums, b)));
+  // A divider already in place is no edit, so nothing resyncs to the rendered heights.
+  if (Math.abs(first - valueAt(sizes, a)) <= RECT_TOLERANCE_PX) return root;
   sizes[a] = first;
   sizes[b] = total - first;
   return resizeSplit(root, path, sizes);
