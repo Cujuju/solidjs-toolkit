@@ -110,7 +110,8 @@ export function PillToggle(props: PillToggleProps): JSX.Element {
     }
     if (e.key === ' ') {
       e.preventDefault();
-      if (inactive()) return;
+      // A held key auto-repeats keydown; toggle once per press, like a native button.
+      if (e.repeat || inactive()) return;
       props.onToggle();
     }
   };

@@ -148,6 +148,20 @@ describe('PillToggle keyboard contract', () => {
     expect(onToggle).not.toHaveBeenCalled();
     dispose();
   });
+
+  it('holding Space toggles once: auto-repeat keydowns are cancelled but ignored', () => {
+    const onToggle = vi.fn();
+    const { dispose, toggle } = renderToggle({ enabled: false, onToggle });
+    toggle().dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true }));
+    expect(onToggle).toHaveBeenCalledTimes(1);
+    for (let i = 0; i < 5; i++) {
+      const ev = new KeyboardEvent('keydown', { key: ' ', repeat: true, bubbles: true, cancelable: true });
+      toggle().dispatchEvent(ev);
+      expect(ev.defaultPrevented).toBe(true);
+    }
+    expect(onToggle).toHaveBeenCalledTimes(1);
+    dispose();
+  });
 });
 
 describe('PillToggle visual state precedence', () => {
