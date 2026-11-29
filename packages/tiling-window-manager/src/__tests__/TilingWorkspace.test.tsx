@@ -295,6 +295,28 @@ describe('TilingWorkspace', () => {
     });
   });
 
+  it('reports the rendered height with a tab merge when the owner leaves heightPx unset', () => {
+    const tileMin = 100;
+    // Three 100px minimums and two gaps render 320px, above the 300px client height.
+    const rendered = 3 * tileMin + 2 * GAP;
+    const stack: TileNode = { kind: 'split', dir: 'column', sizes: [1, 1, 1], children: [t('a'), t('b'), t('c')] };
+    const onLayoutChange = vi.fn<(next: TileNode | undefined, heightPx?: number) => void>();
+    const { getByTestId, getByRole } = render(() => (
+      <TilingWorkspace layout={stack} onLayoutChange={onLayoutChange} gapPx={GAP} verticalResize="push" growHeight
+        minSize={() => ({ width: MIN, height: tileMin })} tabs>
+        {(tile) => <header data-testid={`grip-${tile.id}`} onPointerDown={tile.startMove}>{tile.id}</header>}
+      </TilingWorkspace>
+    ));
+    const centreB = { clientX: WIDTH / 2, clientY: tileMin + GAP + tileMin / 2 };
+    fireEvent.pointerDown(getByTestId('grip-c'), { button: 0, clientX: WIDTH / 2, clientY: rendered - tileMin / 2 });
+    fireEvent.pointerMove(window, centreB);
+    fireEvent.pointerUp(window, centreB);
+    fireEvent.click(getByRole('menuitem', { name: 'Tab' }));
+    const [next, heightPx] = valueAt(onLayoutChange.mock.calls, 0);
+    expect(next).toMatchObject({ children: [t('a'), { kind: 'tabs', children: [t('b'), t('c')] }] });
+    expect(heightPx).toBe(rendered);
+  });
+
   it('opens the dock menu when a folded tile is dropped on the centre of another', () => {
     const bar = 60;
     const stack: TileNode = { kind: 'split', dir: 'column', sizes: [100, 100], children: [{ kind: 'tile', id: 'a', collapsed: { edge: 'top' } }, t('b')] };

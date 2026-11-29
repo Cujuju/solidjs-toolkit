@@ -53,7 +53,7 @@ export function PlacementLayer(props: {
   // Hit-testing uses the shown layout; the plan uses the tree the commit edits.
   const planFor = (targetId: string, zone: DropZone): InsertionPlan => {
     const { root, size } = props.prepare?.(targetId) ?? { root: props.root, size: props.size };
-    if (zone === 'center') return planTab(root, props.placing.id, targetId, size, props.options, props.growHeight);
+    if (zone === 'center') return planTab(root, props.placing.id, targetId, size, props.options, props.mode, props.growHeight);
     return props.mode === 'reflow'
       ? planReflow(root, props.placing.id, targetId, zone, size, props.options, props.growHeight)
       : planInsertion(root, props.placing.id, targetId, zone, size, props.options);

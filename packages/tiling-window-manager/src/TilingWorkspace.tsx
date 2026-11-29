@@ -142,11 +142,8 @@ export function TilingWorkspace(props: TilingWorkspaceProps) {
   };
   /** Push mode's content height: the owner's, else the measured one, never under the minimums. */
   const contentHeight = () => Math.max(props.heightPx ?? layoutSize().height, minHeight());
-  /** Push mode: the height an edit renders at. Below the floor it adopts the rendered height, so later folds use one scale. */
-  const editHeight = (grownPx?: number) => {
-    const content = grownPx ?? props.heightPx;
-    return pushes() && content !== undefined ? Math.max(content, minHeight(), props.minHeightPx ?? 0) : undefined;
-  };
+  /** Push mode: the height an edit renders at, reported even when the owner has not set `heightPx`. Below the floor it adopts the rendered height. */
+  const editHeight = (grownPx?: number) => (pushes() ? Math.max(grownPx ?? contentHeight(), minHeight(), props.minHeightPx ?? 0) : undefined);
   /** The tree an edit touching these tiles starts from, and the content height when reopening a target grew it. */
   const editStart = (root: TileNode, movedId?: string, targetId?: string): { root: TileNode; grownPx?: number } => {
     if (!pushes()) return { root };
