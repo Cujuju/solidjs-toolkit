@@ -2,7 +2,7 @@ import { createEffect, createMemo, createSignal, For, onCleanup, onMount, Show, 
 import { equalisedShares, resizedShares, type LayoutHandle, type ResizeSnap, type TileLayout, type TileLayoutOptions, type TileSize } from './layout.js';
 import { ResizeHandle } from './ResizeHandle.js';
 import { ResizeReadout, type ReadoutSide } from './ResizeReadout.js';
-import { pushedLayout, PUSH_KEY_STEP_PX, type PushedLayout, type PushTarget } from './push.js';
+import { equalisedPush, pushedLayout, PUSH_KEY_STEP_PX, type PushedLayout, type PushTarget } from './push.js';
 import { handleCentre, nearestGuide, resizeGuides, type AlignLayout, type ResizeGuide } from './resizeGuides.js';
 import { resizeSplit } from './tileEdits.js';
 import { nodeAt, type TileNode, type TileSplit } from './tileTree.js';
@@ -105,7 +105,7 @@ export function ResizeLayer(props: {
                   <ResizeHandle dir="column" rect={current().rect} autoScroll
                     onBegin={(pointer) => { beginPush({ path: current().path, gap: current().gap }); setDragging(pointer); }}
                     onDraft={draftPush} onCommit={commit} onCancel={cancel}
-                    onEqualise={() => props.root && props.onChange(resizeSplit(props.root, current().path, equalisedShares(current())))} />
+                    onEqualise={() => props.root && props.onChange(equalisedPush(props.root, props.layout, current()))} />
                 }>
                 <ResizeHandle
                   dir={current().split.dir}

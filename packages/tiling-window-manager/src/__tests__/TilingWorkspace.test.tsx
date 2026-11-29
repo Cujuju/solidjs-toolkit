@@ -1,10 +1,11 @@
 import { cleanup, fireEvent, render } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { computeTileLayout } from '../layout.js';
 import { PUSH_KEY_STEP_PX } from '../push.js';
 import { TilingWorkspace } from '../TilingWorkspace.js';
 import { tileIds, type TileNode } from '../tileTree.js';
-import { valueAt } from '../../../_shared/testing.js';
+import { defined, valueAt } from '../../../_shared/testing.js';
 
 const WIDTH = 410;
 const HEIGHT = 300;
@@ -71,6 +72,301 @@ describe('TilingWorkspace', () => {
     expect(next.sizes).toEqual([145, 145 + PUSH_KEY_STEP_PX]);
   });
 
+  it('reports a shorter workspace when a column tile collapses in push mode', () => {
+    const stack: TileNode = { kind: 'split', dir: 'column', sizes: [1, 1], children: [t('a'), t('b')] };
+    const onLayoutChange = vi.fn<(next: TileNode | undefined, heightPx?: number) => void>();
+    const { getByText } = render(() => (
+      <TilingWorkspace layout={stack} onLayoutChange={onLayoutChange} gapPx={GAP} verticalResize="push" heightPx={HEIGHT} collapse>
+        {(tile) => <button type="button" onClick={() => tile.collapse.set('top')}>Fold {tile.id}</button>}
+      </TilingWorkspace>
+    ));
+    fireEvent.click(getByText('Fold a'));
+    const [next, heightPx] = valueAt(onLayoutChange.mock.calls, 0);
+    expect(next).toMatchObject({ children: [{ id: 'a', collapsed: { edge: 'top' } }, t('b')] });
+    expect(heightPx).toBeLessThan(HEIGHT);
+  });
+
+  it('leaves the workspace height unset when a row tile collapses in push mode', () => {
+    const onLayoutChange = vi.fn<(next: TileNode | undefined, heightPx?: number) => void>();
+    const { getByText } = render(() => (
+      <TilingWorkspace layout={pair} onLayoutChange={onLayoutChange} gapPx={GAP} verticalResize="push" collapse>
+        {(tile) => <button type="button" onClick={() => tile.collapse.set('left')}>Fold {tile.id}</button>}
+      </TilingWorkspace>
+    ));
+    fireEvent.click(getByText('Fold a'));
+    const [next, heightPx] = valueAt(onLayoutChange.mock.calls, 0);
+    expect(next).toMatchObject({ children: [{ id: 'a', collapsed: { edge: 'left' } }, t('b')] });
+    expect(heightPx).toBeUndefined();
+  });
+
+  it('places against the push-mode layout, where a collapsed column tile frees its space', () => {
+    const bar = 30;
+    const stack: TileNode = {
+      kind: 'split', dir: 'column', sizes: [100, 100, 100], children: [{ kind: 'tile', id: 'a', collapsed: { edge: 'top' } }, t('b'), t('c')],
+    };
+    const onPlace = vi.fn<(id: string, next: TileNode) => void>();
+    const { getByRole } = render(() => (
+      <TilingWorkspace layout={stack} onLayoutChange={() => {}} gapPx={GAP} verticalResize="push" heightPx={bar + 200 + 2 * GAP}
+        minSize={() => ({ width: MIN, height: MIN })} collapse={{ barPx: bar }} placing={{ id: 'n', label: 'Chart' }} onPlace={onPlace}>
+        {(tile) => <div>{tile.id}</div>}
+      </TilingWorkspace>
+    ));
+    // c spans 150–250 px here; the share-mode layout would put this point in b.
+    fireEvent.click(getByRole('dialog', { name: 'Place Chart' }), { clientX: 20, clientY: 160 });
+    const next = valueAt(onPlace.mock.calls, 0)[1] as Extract<TileNode, { kind: 'split' }>;
+    expect(tileIds(valueAt(next.children, 2))).toEqual(['n', 'c']);
+  });
+
+  it('adopts the rendered height when equalising while the content is below the floor', () => {
+    const bar = 30;
+    const floor = 320;
+    const stack: TileNode = {
+      kind: 'split', dir: 'column', sizes: [100, 60, 140], children: [{ kind: 'tile', id: 'a', collapsed: { edge: 'top' } }, t('b'), t('c')],
+    };
+    const onLayoutChange = vi.fn<(next: TileNode | undefined, heightPx?: number) => void>();
+    const { getByLabelText } = render(() => (
+      <TilingWorkspace layout={stack} onLayoutChange={onLayoutChange} gapPx={GAP} verticalResize="push" heightPx={bar + 200 + 2 * GAP}
+        minHeightPx={floor} minSize={() => ({ width: MIN, height: MIN })} collapse={{ barPx: bar }}>
+        {(tile) => <div>{tile.id}</div>}
+      </TilingWorkspace>
+    ));
+    fireEvent.dblClick(getByLabelText('Resize tiles (double-click to equalise)'));
+    const [next, heightPx] = valueAt(onLayoutChange.mock.calls, 0);
+    expect(heightPx).toBe(floor);
+    // Open tiles split the rendered space evenly; a's come-back size scales with the open tiles' stretch.
+    const openPx = floor - bar - 2 * GAP;
+    expect(next).toMatchObject({ sizes: [100 * openPx / 200, openPx / 2, openPx / 2] });
+  });
+
+  it('reports nothing for a row-divider step that changes nothing while the content is below the floor', () => {
+    const onLayoutChange = vi.fn();
+    const half = (WIDTH - GAP) / 2;
+    const { container } = render(() => (
+      <TilingWorkspace layout={pair} onLayoutChange={onLayoutChange} gapPx={GAP} verticalResize="push" heightPx={100} minHeightPx={HEIGHT}
+        minSize={() => ({ width: half, height: MIN })}>
+        {(tile) => <div>{tile.id}</div>}
+      </TilingWorkspace>
+    ));
+    fireEvent.keyDown(container.querySelector('[role="separator"]')!, { key: 'ArrowRight' });
+    expect(onLayoutChange).not.toHaveBeenCalled();
+  });
+
+  it('gives a removed folded top-level tile’s space to its siblings in proportion in push mode', () => {
+    const stack: TileNode = {
+      kind: 'split', dir: 'column', sizes: [100, 100, 100], children: [{ kind: 'tile', id: 'a', collapsed: { edge: 'top' } }, t('b'), t('c')],
+    };
+    const onLayoutChange = vi.fn<(next: TileNode | undefined, heightPx?: number) => void>();
+    const { getByText } = render(() => (
+      <TilingWorkspace layout={stack} onLayoutChange={onLayoutChange} gapPx={GAP} verticalResize="push" heightPx={242} collapse>
+        {(tile) => <button type="button" onClick={tile.remove}>Remove {tile.id}</button>}
+      </TilingWorkspace>
+    ));
+    fireEvent.click(getByText('Remove a'));
+    expect(valueAt(onLayoutChange.mock.calls, 0)[0]).toEqual({ kind: 'split', dir: 'column', sizes: [100, 100], children: [t('b'), t('c')] });
+  });
+
+  it('grows the workspace when removing the only open tile reopens its folded sibling', () => {
+    const bar = 30;
+    const stack: TileNode = { kind: 'split', dir: 'column', sizes: [200, 100], children: [{ kind: 'tile', id: 'a', collapsed: { edge: 'top' } }, t('b')] };
+    const onLayoutChange = vi.fn<(next: TileNode | undefined, heightPx?: number) => void>();
+    const { getByText } = render(() => (
+      <TilingWorkspace layout={stack} onLayoutChange={onLayoutChange} gapPx={GAP} verticalResize="push" heightPx={bar + 100 + GAP}
+        minSize={(id) => ({ width: MIN, height: id === 'a' ? 200 : 100 })} collapse={{ barPx: bar }}>
+        {(tile) => <button type="button" onClick={tile.remove}>Remove {tile.id}</button>}
+      </TilingWorkspace>
+    ));
+    fireEvent.click(getByText('Remove b'));
+    const [next, heightPx] = valueAt(onLayoutChange.mock.calls, 0);
+    expect(next).toMatchObject(t('a'));
+    expect(next).not.toHaveProperty('collapsed');
+    expect(heightPx).toBeGreaterThanOrEqual(200);
+  });
+
+  it('keeps untouched tiles when placing beside a folded tile, which reopens first', () => {
+    const bar = 60;
+    const small = 20;
+    const opts = { gapPx: GAP, barPx: bar, columnCollapseShrinks: true, minSizes: new Map(['a', 'b', 'c', 'n'].map((id) => [id, { width: MIN, height: small }])) };
+    const stack: TileNode = {
+      kind: 'split', dir: 'column', sizes: [100, 100, 100], children: [{ kind: 'tile', id: 'a', collapsed: { edge: 'top' } }, t('b'), t('c')],
+    };
+    const onPlace = vi.fn<(id: string, next: TileNode, heightPx?: number) => void>();
+    const { getByRole } = render(() => (
+      <TilingWorkspace layout={stack} onLayoutChange={() => {}} gapPx={GAP} verticalResize="push" heightPx={bar + 200 + 2 * GAP}
+        minSize={() => ({ width: MIN, height: small })} collapse={{ barPx: bar }} placing={{ id: 'n', label: 'Chart' }} onPlace={onPlace}>
+        {(tile) => <div>{tile.id}</div>}
+      </TilingWorkspace>
+    ));
+    fireEvent.click(getByRole('dialog', { name: 'Place Chart' }), { clientX: WIDTH / 2, clientY: 2 });
+    const [, next, heightPx] = valueAt(onPlace.mock.calls, 0);
+    const after = computeTileLayout(next, { width: WIDTH, height: defined(heightPx, 'height') }, opts);
+    expect(after.tiles.get('b')?.height).toBeCloseTo(100);
+    expect(after.tiles.get('c')?.height).toBeCloseTo(100);
+  });
+
+  it('places above a folded tile when its reopened size fits the split, though its bar does not', () => {
+    const bar = 30;
+    const stack: TileNode = {
+      kind: 'split', dir: 'column', sizes: [100, 100, 100], children: [{ kind: 'tile', id: 'a', collapsed: { edge: 'top' } }, t('b'), t('c')],
+    };
+    const onPlace = vi.fn<(id: string, next: TileNode, heightPx?: number) => void>();
+    const { getByRole } = render(() => (
+      <TilingWorkspace layout={stack} onLayoutChange={() => {}} gapPx={GAP} verticalResize="push" heightPx={bar + 200 + 2 * GAP}
+        minSize={() => ({ width: MIN, height: 40 })} collapse={{ barPx: bar }} placing={{ id: 'n', label: 'Chart' }} onPlace={onPlace}>
+        {(tile) => <div>{tile.id}</div>}
+      </TilingWorkspace>
+    ));
+    fireEvent.click(getByRole('dialog', { name: 'Place Chart' }), { clientX: WIDTH / 2, clientY: 2 });
+    expect(tileIds(valueAt(onPlace.mock.calls, 0)[1])).toEqual(['n', 'a', 'b', 'c']);
+  });
+
+  it('shows no tab target where only a swap fits: merging would reopen a folded row tile too wide', () => {
+    const strip = 30;
+    const widths: Record<string, number> = { a: 300, b: 100, c: 150 };
+    const stack: TileNode = {
+      kind: 'split', dir: 'column', sizes: [100, 100], children: [
+        { kind: 'split', dir: 'row', sizes: [1, 1], children: [t('a'), { kind: 'tile', id: 'b', collapsed: { edge: 'right' } }] }, t('c'),
+      ],
+    };
+    const { getByTestId, container } = render(() => (
+      <TilingWorkspace layout={stack} onLayoutChange={() => {}} gapPx={GAP} verticalResize="push" heightPx={200 + GAP}
+        minSize={(id) => ({ width: widths[id] ?? 0, height: MIN })} collapse={{ barPx: strip, stripPx: strip }} tabs>
+        {(tile) => <header data-testid={`grip-${tile.id}`} data-twm-tab-target="" onPointerDown={tile.startMove}>{tile.id}</header>}
+      </TilingWorkspace>
+    ));
+    // jsdom has no hit testing: the point resolves to b's header.
+    document.elementsFromPoint = () => [getByTestId('grip-b')];
+    try {
+      fireEvent.pointerDown(getByTestId('grip-c'), { button: 0, clientX: WIDTH / 2, clientY: 160 });
+      fireEvent.pointerMove(window, { clientX: WIDTH - strip / 2, clientY: 50 });
+      expect(container.querySelector('.twm-preview[data-zone="tab"]')).toBeNull();
+    } finally {
+      delete (document as { elementsFromPoint?: unknown }).elementsFromPoint;
+    }
+  });
+
+  describe('a folded tall tile, where swapping c in would not fit but merging c reopens it and fits', () => {
+    const bar = 30;
+    const tall = 200;
+    const merged = { children: [t('a'), { kind: 'tabs', children: [t('b'), t('c')] }] };
+    // b's bar, where c is dropped.
+    const onB = { clientX: WIDTH / 2, clientY: 100 + GAP + bar / 2 };
+    function setupFolded() {
+      const stack: TileNode = {
+        kind: 'split', dir: 'column', sizes: [100, tall, 100], children: [t('a'), { kind: 'tile', id: 'b', collapsed: { edge: 'top' } }, t('c')],
+      };
+      const onLayoutChange = vi.fn<(next: TileNode | undefined, heightPx?: number) => void>();
+      const view = render(() => (
+        <TilingWorkspace layout={stack} onLayoutChange={onLayoutChange} gapPx={GAP} verticalResize="push" heightPx={bar + 200 + 2 * GAP}
+          minSize={(id) => ({ width: MIN, height: id === 'b' ? tall : MIN })} collapse={{ barPx: bar }} tabs>
+          {(tile) => <header data-testid={`grip-${tile.id}`} data-twm-tab-target="" onPointerDown={tile.startMove}>{tile.id}</header>}
+        </TilingWorkspace>
+      ));
+      const dragCToB = (release: boolean) => {
+        fireEvent.pointerDown(view.getByTestId('grip-c'), { button: 0, clientX: WIDTH / 2, clientY: 200 });
+        fireEvent.pointerMove(window, onB);
+        if (release) fireEvent.pointerUp(window, onB);
+      };
+      return { ...view, onLayoutChange, dragCToB };
+    }
+    // jsdom has no hit testing: with this set, the point resolves to b's header.
+    const overHeaderB = (view: ReturnType<typeof setupFolded>) => { document.elementsFromPoint = () => [view.getByTestId('grip-b')]; };
+    afterEach(() => { delete (document as { elementsFromPoint?: unknown }).elementsFromPoint; });
+
+    it('merges a drop on the tab header', () => {
+      const view = setupFolded();
+      overHeaderB(view);
+      view.dragCToB(true);
+      expect(valueAt(view.onLayoutChange.mock.calls, 0)[0]).toMatchObject(merged);
+    });
+
+    it('previews the tab header as a drop target', () => {
+      const view = setupFolded();
+      overHeaderB(view);
+      view.dragCToB(false);
+      expect(view.container.querySelector('.twm-preview[data-zone="tab"]')).not.toBeNull();
+    });
+
+    it('offers only Tab in the centre-drop menu', () => {
+      const view = setupFolded();
+      view.dragCToB(true);
+      expect((view.getByRole('menuitem', { name: 'Swap' }) as HTMLButtonElement).disabled).toBe(true);
+      fireEvent.click(view.getByRole('menuitem', { name: 'Tab' }));
+      expect(valueAt(view.onLayoutChange.mock.calls, 0)[0]).toMatchObject(merged);
+    });
+  });
+
+  it('reports the rendered height with a tab merge when the owner leaves heightPx unset', () => {
+    const tileMin = 100;
+    // Three 100px minimums and two gaps render 320px, above the 300px client height.
+    const rendered = 3 * tileMin + 2 * GAP;
+    const stack: TileNode = { kind: 'split', dir: 'column', sizes: [1, 1, 1], children: [t('a'), t('b'), t('c')] };
+    const onLayoutChange = vi.fn<(next: TileNode | undefined, heightPx?: number) => void>();
+    const { getByTestId, getByRole } = render(() => (
+      <TilingWorkspace layout={stack} onLayoutChange={onLayoutChange} gapPx={GAP} verticalResize="push" growHeight
+        minSize={() => ({ width: MIN, height: tileMin })} tabs>
+        {(tile) => <header data-testid={`grip-${tile.id}`} onPointerDown={tile.startMove}>{tile.id}</header>}
+      </TilingWorkspace>
+    ));
+    const centreB = { clientX: WIDTH / 2, clientY: tileMin + GAP + tileMin / 2 };
+    fireEvent.pointerDown(getByTestId('grip-c'), { button: 0, clientX: WIDTH / 2, clientY: rendered - tileMin / 2 });
+    fireEvent.pointerMove(window, centreB);
+    fireEvent.pointerUp(window, centreB);
+    fireEvent.click(getByRole('menuitem', { name: 'Tab' }));
+    const [next, heightPx] = valueAt(onLayoutChange.mock.calls, 0);
+    expect(next).toMatchObject({ children: [t('a'), { kind: 'tabs', children: [t('b'), t('c')] }] });
+    expect(heightPx).toBe(rendered);
+  });
+
+  it('reports the placed tree’s minimum height when a reflow placement raises it above the rendered height', () => {
+    const tallMin = 250;
+    // n 250 + gap + a 100 needs 360px, above the 300px client height.
+    const needed = tallMin + GAP + 100;
+    const onPlace = vi.fn<(id: string, next: TileNode, heightPx?: number) => void>();
+    const { getByLabelText } = render(() => (
+      <TilingWorkspace layout={t('a')} onLayoutChange={() => {}} gapPx={GAP} verticalResize="push" growHeight placement="reflow"
+        minSize={(id) => ({ width: MIN, height: id === 'n' ? tallMin : 100 })} placing={{ id: 'n', label: 'Chart' }} onPlace={onPlace} keyboardPlacement>
+        {(tile) => <div>{tile.id}</div>}
+      </TilingWorkspace>
+    ));
+    const target = getByLabelText('Place beside a');
+    fireEvent.keyDown(target, { key: 'ArrowUp' });
+    fireEvent.keyDown(target, { key: 'Enter' });
+    expect(valueAt(onPlace.mock.calls, 0)[2]).toBe(needed);
+  });
+
+  it('opens the dock menu when a folded tile is dropped on the centre of another', () => {
+    const bar = 60;
+    const stack: TileNode = { kind: 'split', dir: 'column', sizes: [100, 100], children: [{ kind: 'tile', id: 'a', collapsed: { edge: 'top' } }, t('b')] };
+    const { getByTestId, getByRole } = render(() => (
+      <TilingWorkspace layout={stack} onLayoutChange={() => {}} gapPx={GAP} verticalResize="push" heightPx={bar + 100 + GAP}
+        minSize={() => ({ width: MIN, height: 100 })} collapse={{ barPx: bar }} tabs>
+        {(tile) => <header data-testid={`grip-${tile.id}`} onPointerDown={tile.startMove}>{tile.id}</header>}
+      </TilingWorkspace>
+    ));
+    const centre = { clientX: WIDTH / 2, clientY: bar + GAP + 50 };
+    fireEvent.pointerDown(getByTestId('grip-a'), { button: 0, clientX: WIDTH / 2, clientY: bar / 2 });
+    fireEvent.pointerMove(window, centre);
+    fireEvent.pointerUp(window, centre);
+    expect(getByRole('menu')).toBeTruthy();
+  });
+
+  it('reports the rendered height with a placement made while the content is below the floor', () => {
+    const bar = 30;
+    const floor = 320;
+    const stack: TileNode = {
+      kind: 'split', dir: 'column', sizes: [100, 100, 100], children: [{ kind: 'tile', id: 'a', collapsed: { edge: 'top' } }, t('b'), t('c')],
+    };
+    const onPlace = vi.fn<(id: string, next: TileNode, heightPx?: number) => void>();
+    const { getByRole } = render(() => (
+      <TilingWorkspace layout={stack} onLayoutChange={() => {}} gapPx={GAP} verticalResize="push" heightPx={bar + 200 + 2 * GAP}
+        minHeightPx={floor} minSize={() => ({ width: MIN, height: MIN })} collapse={{ barPx: bar }} placing={{ id: 'n', label: 'Chart' }} onPlace={onPlace}>
+        {(tile) => <div>{tile.id}</div>}
+      </TilingWorkspace>
+    ));
+    fireEvent.click(getByRole('dialog', { name: 'Place Chart' }), { clientX: 400, clientY: 100 });
+    expect(valueAt(onPlace.mock.calls, 0)[2]).toBe(floor);
+  });
+
   it('keeps a pushed workspace box after a shrink until it scrolls out of view, so nothing jumps', () => {
     const stack: TileNode = { kind: 'split', dir: 'column', sizes: [1, 1], children: [t('a'), t('b')] };
     const [heightPx, setHeightPx] = createSignal(HEIGHT);
@@ -99,7 +395,7 @@ describe('TilingWorkspace', () => {
 
   it('places into an empty workspace without asking where', () => {
     const { onPlace } = setup(undefined, { id: 'c', label: 'Chart' });
-    expect(onPlace).toHaveBeenCalledWith('c', t('c'));
+    expect(onPlace).toHaveBeenCalledWith('c', t('c'), undefined);
   });
 
   it('places a new tile on the side that was clicked', () => {

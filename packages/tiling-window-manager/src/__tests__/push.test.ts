@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { computeTileLayout, type TileSize } from '../layout.js';
-import { pushedLayout, type PushTarget } from '../push.js';
-import type { TileNode, TileSplit } from '../tileTree.js';
+import { computeTileLayout, type TileLayoutOptions, type TileSize } from '../layout.js';
+import { canPushCollapse, equalisedPush, pushEditStart, pushedCollapse, pushedLayout, type PushedLayout, type PushTarget } from '../push.js';
+import { setSlotCollapsed } from '../tileCollapse.js';
+import { removeTile } from '../tileEdits.js';
+import { normalize } from '../tileRepair.js';
+import type { CollapseEdge, TileNode, TileSplit } from '../tileTree.js';
 import { defined } from '../../../_shared/testing.js';
 
 const t = (id: string): TileNode => ({ kind: 'tile', id });
@@ -9,19 +12,24 @@ const row = (sizes: number[], ...children: TileNode[]): TileSplit => ({ kind: 's
 const col = (sizes: number[], ...children: TileNode[]): TileSplit => ({ kind: 'split', dir: 'column', sizes, children });
 const GAP = 10;
 const WIDTH = 400;
+const BAR = 32;
 const PX_DIGITS = 6;
 const options = (mins: Record<string, number> = {}) => ({
   gapPx: GAP, minSizes: new Map(Object.entries(mins).map(([id, px]) => [id, { width: 0, height: px }])),
 });
+const collapseOptions = { ...options(), barPx: BAR, columnCollapseShrinks: true };
+
+function rectsAt(root: TileNode, height: number, opts: TileLayoutOptions) {
+  const { tiles } = computeTileLayout(root, { width: WIDTH, height }, opts);
+  return Object.fromEntries([...tiles].map(([id, rect]) => [id, { y: rect.y, height: rect.height }]));
+}
 
 /** Pushes `target` by `delta`, then lays the result out at its new height and returns every tile's height and top. */
 function push(root: TileNode, heightPx: number, target: PushTarget, delta: number, mins: Record<string, number> = {}, floorPx = 0) {
   const size: TileSize = { width: WIDTH, height: heightPx };
   const before = computeTileLayout(root, size, options(mins));
   const next = pushedLayout(root, before, heightPx, target, delta, options(mins), floorPx);
-  const after = computeTileLayout(next.root, { width: WIDTH, height: next.heightPx }, options(mins));
-  const rects = Object.fromEntries([...after.tiles].map(([id, rect]) => [id, { y: rect.y, height: rect.height }]));
-  return { heightPx: next.heightPx, rects };
+  return { heightPx: next.heightPx, rects: rectsAt(next.root, next.heightPx, options(mins)) };
 }
 const expectRects = (actual: Record<string, { y: number; height: number }>, expected: Record<string, [y: number, height: number]>) =>
   Object.entries(expected).forEach(([id, [y, height]]) => {
@@ -99,5 +107,177 @@ describe('pushedLayout', () => {
     const before = computeTileLayout(stack, { width: WIDTH, height: 310 }, options());
     expect(pushedLayout(stack, before, 310, 'bottom', 0.3, options())).toEqual({ root: stack, heightPx: 310 });
     expect(push(t('only'), 200, 'bottom', 25.6).heightPx).toBe(226);
+  });
+
+  it('grows the last open child and keeps a collapsed bottom slot’s come-back size', () => {
+    const saved = 150;
+    const root = col([100, 200, saved], t('a'), t('b'), { kind: 'tile', id: 'c', collapsed: { edge: 'bottom' } });
+    const heightPx = 100 + 200 + BAR + 2 * GAP;
+    const layout = computeTileLayout(root, { width: WIDTH, height: heightPx }, collapseOptions);
+    const result = pushedLayout(root, layout, heightPx, 'bottom', 40, collapseOptions);
+    expect(result.heightPx).toBe(heightPx + 40);
+    expect(result.root).toMatchObject({ sizes: [100, 240, saved] });
+    expectRects(rectsAt(result.root, result.heightPx, collapseOptions), { a: [0, 100], b: [110, 240], c: [360, BAR] });
+  });
+});
+
+it('equalises open column heights without changing a collapsed slot’s come-back size', () => {
+  const saved = 200;
+  const root = col([150, saved, 350], t('a'), { kind: 'tile', id: 'b', collapsed: { edge: 'bottom' } }, t('c'));
+  const height = 150 + 350 + BAR + 2 * GAP;
+  const layout = computeTileLayout(root, { width: WIDTH, height }, collapseOptions);
+  const handle = defined(layout.handles[0], 'column divider');
+  const next = equalisedPush(root, layout, handle);
+  expectRects(rectsAt(next, height, collapseOptions), { a: [0, 250], b: [250 + GAP, BAR], c: [height - 250, 250] });
+  expect(next).toMatchObject({ sizes: [250, saved, 250] });
+});
+
+it('leaves the tree alone when equalising a divider that is already even', () => {
+  const folded = col([100, 100, 100], { kind: 'tile', id: 'a', collapsed: { edge: 'top' } }, t('b'), t('c'));
+  // Rendered at a 320 px floor, the open tiles stretch evenly past their stored heights.
+  const layout = computeTileLayout(folded, { width: WIDTH, height: 320 }, collapseOptions);
+  const handle = defined(layout.handles.find((entry) => entry.a === 1 && entry.b === 2), 'b/c divider');
+  expect(equalisedPush(folded, layout, handle)).toBe(folded);
+});
+
+it('keeps both divider neighbours above their minimums without resizing a third tile', () => {
+  const strip = { kind: 'tile', id: 'strip', collapsed: { edge: 'bottom' } } as const;
+  const root = col([200, 150, 100, 300], t('a'), strip, t('b'), t('c'));
+  const height = 200 + 100 + 300 + BAR + 3 * GAP;
+  const opts = { ...collapseOptions, ...options({ a: 200 }) };
+  const layout = computeTileLayout(root, { width: WIDTH, height }, opts);
+  const next = equalisedPush(root, layout, defined(layout.handles[0], 'column divider'));
+  expectRects(rectsAt(next, height, opts), { a: [0, 200], b: [200 + BAR + 2 * GAP, 100], c: [height - 300, 300] });
+});
+
+describe('pushedCollapse', () => {
+  const stack = col([100, 200], t('a'), t('b'));
+  const height = 310;
+  const size = { width: WIDTH, height };
+
+  it('shortens a column and restores the collapsed tile to its original height on reopen', () => {
+    const closed = pushedCollapse(stack, size, 'a', 'top', collapseOptions);
+    expect(closed.heightPx).toBe(242);
+    expectRects(rectsAt(closed.root, closed.heightPx, collapseOptions), { a: [0, BAR], b: [42, 200] });
+
+    const opened = pushedCollapse(closed.root, { width: WIDTH, height: closed.heightPx }, 'a', null, collapseOptions);
+    expect(opened.heightPx).toBe(height);
+    expectRects(rectsAt(opened.root, opened.heightPx, collapseOptions), { a: [0, 100], b: [110, 200] });
+  });
+
+  it.each([0, 40])('restores the original tile height after normalization and a bottom push of %i px', (delta) => {
+    const closed = pushedCollapse(stack, size, 'a', 'top', collapseOptions);
+    const root = defined(normalize(closed.root), 'normalized column');
+    const closedLayout = computeTileLayout(root, { width: WIDTH, height: closed.heightPx }, collapseOptions);
+    const resized = delta ? pushedLayout(root, closedLayout, closed.heightPx, 'bottom', delta, collapseOptions)
+      : { root, heightPx: closed.heightPx };
+    const opened = pushedCollapse(resized.root, { width: WIDTH, height: resized.heightPx }, 'a', null, collapseOptions);
+    expect(opened.heightPx).toBe(height + delta);
+    expectRects(rectsAt(opened.root, opened.heightPx, collapseOptions), { a: [0, 100], b: [110, 200 + delta] });
+  });
+
+  it('restores tiles reopened in fold order while rendering at the floor', () => {
+    const floor = 320;
+    const root = col([100, 100, 100], t('a'), t('b'), t('c'));
+    const toggle = ({ root, heightPx }: PushedLayout, id: string, edge: CollapseEdge | null) =>
+      pushedCollapse(root, { width: WIDTH, height: heightPx }, id, edge, collapseOptions);
+    const closedA = toggle({ root, heightPx: floor }, 'a', 'top');
+    const closedC = toggle(closedA, 'c', 'bottom');
+    const openedA = toggle(closedC, 'a', null);
+    const openedC = toggle(openedA, 'c', null);
+    expect([closedA.heightPx, closedC.heightPx, openedA.heightPx, openedC.heightPx]).toEqual([252, 184, 252, 320]);
+    expectRects(rectsAt(closedC.root, Math.max(closedC.heightPx, floor), collapseOptions), { a: [0, BAR], b: [42, 236], c: [288, BAR] });
+    expectRects(rectsAt(openedC.root, Math.max(openedC.heightPx, floor), collapseOptions), { a: [0, 100], b: [110, 100], c: [220, 100] });
+  });
+
+  it('collapses a row slot without changing the workspace height', () => {
+    const pair = row([1, 1], t('a'), t('b'));
+    expect(pushedCollapse(pair, size, 'a', 'left', collapseOptions))
+      .toEqual({ root: setSlotCollapsed(pair, 'a', 'left'), heightPx: height });
+  });
+
+  it('refuses to fold a column with no share space', () => {
+    const empty = col([1, 1], t('a'), t('b'));
+    expect(pushedCollapse(empty, { width: WIDTH, height: GAP }, 'a', 'top', collapseOptions)).toEqual({ root: empty, heightPx: GAP });
+  });
+
+  it('keeps a zero-minimum tile at one pixel, so its share stays positive for a later reopen', () => {
+    const root = col([100, 100], t('a'), t('b'));
+    const heightPx = 200 + GAP;
+    const shrunk = pushedLayout(root, computeTileLayout(root, { width: WIDTH, height: heightPx }, collapseOptions), heightPx, 'bottom', -200, collapseOptions);
+    expect(shrunk.heightPx).toBe(heightPx - 99);
+    const closed = pushedCollapse(shrunk.root, { width: WIDTH, height: shrunk.heightPx }, 'a', 'top', collapseOptions);
+    const opened = pushedCollapse(closed.root, { width: WIDTH, height: closed.heightPx }, 'a', null, collapseOptions);
+    expect(opened.heightPx).toBe(shrunk.heightPx);
+    expectRects(rectsAt(opened.root, opened.heightPx, collapseOptions), { a: [0, 100], b: [100 + GAP, 1] });
+  });
+
+  it('never rounds a push past a tile’s minimum', () => {
+    const root = col([100, 1.75], t('a'), t('b'));
+    const heightPx = 101.75 + GAP;
+    const layout = computeTileLayout(root, { width: WIDTH, height: heightPx }, collapseOptions);
+    expect(pushedLayout(root, layout, heightPx, 'bottom', -10, collapseOptions)).toEqual({ root, heightPx });
+  });
+
+  it('starts an edit with a folded target reopened and a moved folded tile opened in place', () => {
+    const folded = col([400, 100, 100], { kind: 'tile', id: 'a', collapsed: { edge: 'top' } }, t('b'), t('c'));
+    const content = BAR + 200 + 2 * GAP;
+    const target = pushEditStart(folded, { width: WIDTH, height: content }, collapseOptions, undefined, 'a');
+    expect(target.heightPx).toBe(content + 400 - BAR);
+    expect(target.root).toMatchObject({ children: [t('a'), t('b'), t('c')] });
+    const moved = pushEditStart(folded, { width: WIDTH, height: content }, collapseOptions, 'a');
+    expect(moved.heightPx).toBe(content);
+    expect(removeTile(moved.root, 'a')).toMatchObject({ sizes: [100, 100] });
+  });
+
+  it('reopens a slot at least at its minimum when a swap put a taller tile in it', () => {
+    const opts = { ...collapseOptions, ...options({ a: 200, b: 200, c: 200 }) };
+    const swapped = col([100, 200], { kind: 'tile', id: 'b', collapsed: { edge: 'top' } }, { kind: 'tabs', active: 0, children: [{ kind: 'tile', id: 'a' }, { kind: 'tile', id: 'c' }] });
+    const content = BAR + 200 + GAP;
+    const opened = pushedCollapse(swapped, { width: WIDTH, height: content }, 'b', null, opts);
+    expect(opened.heightPx).toBe(content + 200 - BAR);
+    expect(opened.root).toMatchObject({ sizes: [200, 200] });
+  });
+
+  it('reopens a fold the edit would leave without an open neighbour, growing the content', () => {
+    const opts = { ...collapseOptions, ...options({ a: 200, b: 100 }) };
+    const folded = col([200, 100], { kind: 'tile', id: 'a', collapsed: { edge: 'top' } }, t('b'));
+    const content = BAR + 100 + GAP;
+    const start = pushEditStart(folded, { width: WIDTH, height: content }, opts, 'b');
+    expect(start.heightPx).toBe(content + 200 - BAR);
+    expect(start.root).toMatchObject({ sizes: [200, 100], children: [t('a'), t('b')] });
+  });
+
+  it('keeps a folded tab group folded when its active tab is removed', () => {
+    const folded = col([100, 100], { kind: 'tabs', active: 0, collapsed: { edge: 'top' }, children: [{ kind: 'tile', id: 'a' }, { kind: 'tile', id: 'b' }] }, t('c'));
+    const content = BAR + 100 + GAP;
+    const start = pushEditStart(folded, { width: WIDTH, height: content }, collapseOptions, 'a');
+    expect(start).toEqual({ root: folded, heightPx: content });
+  });
+
+  it('leaves a moved fold in a root row folded, so its share goes to its holder', () => {
+    const folded = row([100, 100, 100], { kind: 'tile', id: 'a', collapsed: { edge: 'left' } }, t('b'), t('c'));
+    const start = pushEditStart(folded, { width: WIDTH, height: 100 }, collapseOptions, 'a');
+    expect(start).toEqual({ root: folded, heightPx: 100 });
+  });
+
+  it('grows the bottom tile of a nested column whose open tile holds a collapsed strip', () => {
+    const nested = col([100, 200, 300], t('a'), { kind: 'tile', id: 'b', collapsed: { edge: 'top' } }, t('c'));
+    const root = row([1, 1], nested, t('d'));
+    const heightPx = 600 + 2 * GAP;
+    const opts = { ...options(), barPx: BAR };
+    const before = rectsAt(root, heightPx, opts);
+    const result = pushedLayout(root, computeTileLayout(root, { width: WIDTH, height: heightPx }, opts), heightPx, 'bottom', 60, opts);
+    const after = rectsAt(result.root, result.heightPx, opts);
+    expect(after.a).toEqual(before.a);
+    expect(after.c?.height).toBeCloseTo((before.c?.height ?? 0) + 60, PX_DIGITS);
+  });
+
+  it('refuses to collapse a slot in a nested column', () => {
+    const root = col([2, 1], row([1, 1], col([1, 1], t('a'), t('b')), t('c')), t('d'));
+    expect(canPushCollapse(root, 'a', 'top').allowed).toBe(false);
+    const result = pushedCollapse(root, size, 'a', 'top', collapseOptions);
+    expect(result.root).toBe(root);
+    expect(result.heightPx).toBe(height);
   });
 });

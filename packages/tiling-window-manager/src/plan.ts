@@ -1,12 +1,12 @@
 import { computeTileLayout, minimumSize, type LayoutRect, type TileLayout, type TileLayoutOptions, type TileSize } from './layout.js';
-import { dock, insertTile, swapTiles } from './tileEdits.js';
+import { addToTabs, dock, insertTile, swapTiles } from './tileEdits.js';
 import {
-  dropZoneAt, EVEN_SPLIT_PARTS, findSlot, slotKey, splitAxis, UNIT_SHARE,
-  type DockSide, type DropZone, type InsertionShares, type TileNode,
+  dropZoneAt, EVEN_SPLIT_PARTS, findSlot, slotIds, slotKey, splitAxis, UNIT_SHARE,
+  type DockSide, type DropZone, type InsertionShares, type TileNode, type TileSlot,
 } from './tileTree.js';
 
 /** A millionth of a CSS pixel permits float roundoff, never a visible neighbour resize. */
-const RECT_TOLERANCE_PX = 0.000001;
+export const RECT_TOLERANCE_PX = 0.000001;
 const matches = (a: LayoutRect, b: LayoutRect) => (['x', 'y', 'width', 'height'] as const)
   .every((key) => Math.abs(a[key] - b[key]) <= RECT_TOLERANCE_PX);
 const fits = (rect: LayoutRect, minimum: TileSize) =>
@@ -58,14 +58,17 @@ export function planInsertion(
   const placed = after.tiles.get(insertedId);
   const remaining = after.tiles.get(targetId);
   if (!placed || !remaining || !fits(placed, newMinimum) || !fits(remaining, targetMinimum)) return unavailable(TOO_SMALL);
-  // Inactive tabs share the target's slot, so they resize with it.
-  const targetSlotIds = new Set(location.slot.kind === 'tabs' ? location.slot.children.map((child) => child.id) : [targetId]);
-  for (const [id, rect] of before.tiles) {
-    if (targetSlotIds.has(id)) continue;
-    const moved = after.tiles.get(id);
-    if (!moved || !matches(rect, moved)) return unavailable(WOULD_RESIZE);
-  }
+  if (!othersKeepRects(location.slot, before, after)) return unavailable(WOULD_RESIZE);
   return { valid: true, rect: placed, targetRect: remaining, shares };
+}
+
+/** Every tile outside the target's slot keeps its rect. Inactive tabs share the slot, so they resize with it. */
+function othersKeepRects(targetSlot: TileSlot, before: TileLayout, after: TileLayout): boolean {
+  const targetSlotIds = new Set(slotIds(targetSlot));
+  return [...before.tiles].every(([id, rect]) => {
+    const moved = after.tiles.get(id);
+    return targetSlotIds.has(id) || (moved !== undefined && matches(rect, moved));
+  });
 }
 
 /**
@@ -87,12 +90,40 @@ export function planReflow(
   return rect && targetRect ? { valid: true, rect, targetRect } : unavailable(UNAVAILABLE);
 }
 
-/** Plans adding a tile as a new tab on `targetId`'s slot: nothing moves, so it only has to fit the slot. */
-export function planTab(root: TileNode, insertedId: string, targetId: string, size: TileSize, options: TileLayoutOptions): InsertionPlan {
-  const target = computeTileLayout(root, size, options).tiles.get(targetId);
-  if (!target || !findSlot(root, targetId) || findSlot(root, insertedId)) return { valid: false, reason: UNAVAILABLE, rect: target ?? { x: 0, y: 0, ...size } };
-  return fits(target, options.minSizes.get(insertedId) ?? { width: 0, height: 0 })
-    ? { valid: true, rect: target, targetRect: target } : { valid: false, reason: TOO_SMALL, rect: target };
+/**
+ * Plans adding a tile as a new tab on `targetId`'s slot, proven on the tree with the tab added: the tree fits its
+ * minimums and the new tab fits its slot. `preserve` also keeps every other tile's rect.
+ */
+export function planTab(
+  root: TileNode, insertedId: string, targetId: string, size: TileSize, options: TileLayoutOptions,
+  mode: PlacementMode = 'preserve', growHeight = false,
+): InsertionPlan {
+  const before = computeTileLayout(root, size, options);
+  const location = findSlot(root, targetId);
+  const target = before.tiles.get(targetId);
+  const unavailable = (reason: string): InsertionPlan => ({ valid: false, reason, rect: target ?? { x: 0, y: 0, ...size } });
+  if (!location || !target || findSlot(root, insertedId)) return unavailable(UNAVAILABLE);
+  const next = insertTile(root, insertedId, targetId, 'center');
+  if (!fitsMinimum(next, size, options, growHeight)) return unavailable(TOO_SMALL);
+  const after = computeTileLayout(next, { width: size.width, height: Math.max(size.height, minimumSize(next, options).height) }, options);
+  const rect = after.tiles.get(insertedId);
+  if (!rect || !fits(rect, options.minSizes.get(insertedId) ?? { width: 0, height: 0 })) return unavailable(TOO_SMALL);
+  if (mode === 'preserve' && !othersKeepRects(location.slot, before, after)) return unavailable(WOULD_RESIZE);
+  return { valid: true, rect, targetRect: rect };
+}
+
+/** A tree that would squeeze a tile below its minimum is no target; with `growHeight` only the width is fixed. */
+function fitsMinimum(next: TileNode, size: TileSize, options: TileLayoutOptions, growHeight: boolean): boolean {
+  const minimum = minimumSize(next, options);
+  return minimum.width <= size.width + RECT_TOLERANCE_PX && (growHeight || minimum.height <= size.height + RECT_TOLERANCE_PX);
+}
+
+/** The tree with `movedId` merged into `targetId`'s slot as a tab, or null when it changes nothing or does not fit. */
+export function planTabMerge(
+  root: TileNode, movedId: string, targetId: string, size: TileSize, options: TileLayoutOptions, growHeight = false,
+): TileNode | null {
+  const next = addToTabs(root, movedId, targetId);
+  return next !== root && fitsMinimum(next, size, options, growHeight) ? next : null;
 }
 
 /** The rendered result of moving a tile: the real dock or swap, laid out. Null when the move changes nothing. */
@@ -104,10 +135,8 @@ export function planMove(
   if (!source || !target || (zone === 'center' && source.slot === target.slot)) return null;
   // The centre swaps with what the target slot shows: its active tab.
   const next = zone === 'center' ? swapTiles(root, movedId, slotKey(target.slot)) : dock(root, movedId, targetId, zone);
-  if (next === root) return null;
-  // A move that would squeeze a tile below its minimum is no target.
+  if (next === root || !fitsMinimum(next, size, options, growHeight)) return null;
   const minimum = minimumSize(next, options);
-  if (minimum.width > size.width + RECT_TOLERANCE_PX || (!growHeight && minimum.height > size.height + RECT_TOLERANCE_PX)) return null;
   const after = computeTileLayout(next, { width: size.width, height: Math.max(size.height, minimum.height) }, options);
   const rect = after.tiles.get(movedId);
   const targetRect = after.tiles.get(targetId);
