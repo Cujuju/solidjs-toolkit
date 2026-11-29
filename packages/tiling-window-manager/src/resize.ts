@@ -29,13 +29,15 @@ function snappedShare(current: number, target: number, step: number, low: number
  */
 export function resizedShares(handle: LayoutHandle, deltaPx: number, snap: ResizeSnap = FREE): number[] {
   const { a, b, minimums, shareSpacePx: space, fundedPx } = handle;
+  // A drag that moves nothing keeps the stored shares; only movement resyncs them to the pixels.
+  const stored = handle.split.sizes;
   const split = { ...handle.split, sizes: handle.sizes };
   const collapsed = collapsedIndices(split);
-  if (collapsed.has(a) || collapsed.has(b) || space <= 0) return handle.sizes;
+  if (collapsed.has(a) || collapsed.has(b) || space <= 0) return stored;
   const holders = shareHolders(split);
   const view = viewShares(split, holders);
   const total = view.reduce((sum, share, i) => sum + (collapsed.has(i) ? 0 : share), 0);
-  if (total <= 0) return handle.sizes;
+  if (total <= 0) return stored;
   const pxPerShare = space / total;
   const viewA = valueAt(view, a);
   const viewB = valueAt(view, b);
@@ -49,11 +51,12 @@ export function resizedShares(handle: LayoutHandle, deltaPx: number, snap: Resiz
   const maximum = untouched.length ? Math.min(...untouched) / MIN_SHARE_RATIO : Infinity;
   const low = Math.max(viewFloor(a) - viewA, valueAt(split.sizes, b) - maximum);
   const high = Math.min(viewB - viewFloor(b), maximum - valueAt(split.sizes, a));
-  if (low > high) return handle.sizes;
+  if (low > high) return stored;
   const current = viewA;
   const free = Math.max(low, Math.min(high, deltaPx / pxPerShare));
   const snapped = snappedShare(current, current + free, RESIZE_STEP_RATIO * total, current + low, current + high, snap);
   const delta = snapped === undefined ? free : snapped - current;
+  if (delta === 0) return stored;
   const [gainer, loser] = delta >= 0 ? [a, b] : [b, a];
   return tradeShares(split, gainer, loser, Math.abs(delta), floors);
 }

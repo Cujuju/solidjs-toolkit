@@ -3,7 +3,7 @@ import { computeTileLayout, equalisedShares, resizedShares, type LayoutRect } fr
 import { planInsertion, planMove, planReflow, tileHitAt, TOO_SMALL } from '../plan.js';
 import { insertTile } from '../tileEdits.js';
 import type { TileNode, TileSplit } from '../tileTree.js';
-import { valueAt } from '../../../_shared/testing.js';
+import { defined, valueAt } from '../../../_shared/testing.js';
 
 const t = (id: string): TileNode => ({ kind: 'tile', id });
 const row = (sizes: number[], ...children: TileNode[]): TileSplit => ({ kind: 'split', dir: 'row', sizes, children });
@@ -49,6 +49,14 @@ describe('layout', () => {
     expect(tiles.get('a')?.width).toBeCloseTo(strip, PX_DIGITS);
     expect(tiles.get('b')?.width).toBeGreaterThanOrEqual(10);
     expect(tiles.get('c')?.width).toBeGreaterThanOrEqual(10);
+  });
+
+  it('keeps the stored shares when a divider drag cannot move', () => {
+    const narrow = row([12, 12, 200], { kind: 'tile', id: 'a', collapsed: { edge: 'left' } }, t('b'), t('c'));
+    const { handles } = computeTileLayout(narrow, { width: 224 + 2 * GAP, height: 100 }, { ...options({ a: 10, b: 10, c: 10 }), stripPx: 32 });
+    const betweenBC = defined(handles.find((handle) => handle.a === 1 && handle.b === 2), 'b/c divider');
+    // b is already at its minimum, so it cannot give way.
+    expect(resizedShares(betweenBC, -10)).toEqual([12, 12, 200]);
   });
 
   it('keeps share collapse in a nested column when the top-level column shrinks', () => {
