@@ -152,7 +152,10 @@ export function computeTileLayout(root: TileNode | undefined, size: TileSize, op
       const own = distribute(split.sizes, openMins, available);
       const allocated = own.px.map((px, i) => (collapsed.has(i) ? bar : px));
       holders.forEach((holder, i) => { allocated[holder] = valueAt(allocated, holder) + valueAt(own.px, i) - bar; });
-      return { holders, shown, gapPx, fundedPx: strips, allocated, own, openMins };
+      // A strip wider than the folded slot's pixels would push its holder below its minimum; fit the shown shares instead.
+      if ([...holders.values()].every((holder) => valueAt(allocated, holder) >= valueAt(openMins, holder))) {
+        return { holders, shown, gapPx, fundedPx: strips, allocated, own, openMins };
+      }
     }
     // Too small for every slot open at its minimum: fit the shown shares instead.
     const open = shown.map((share) => share ?? 0);

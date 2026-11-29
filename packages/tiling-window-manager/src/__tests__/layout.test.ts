@@ -42,6 +42,15 @@ describe('layout', () => {
     expect(valueAt(layout.slots, 0).peekEdge).toBe('top');
   });
 
+  it('keeps a strip’s holder at its minimum when the folded slot is narrower than the strip', () => {
+    const strip = 32;
+    const narrow = row([12, 12, 200], { kind: 'tile', id: 'a', collapsed: { edge: 'left' } }, t('b'), t('c'));
+    const { tiles } = computeTileLayout(narrow, { width: 224 + 2 * GAP, height: 100 }, { ...options({ a: 10, b: 10, c: 10 }), stripPx: strip });
+    expect(tiles.get('a')?.width).toBeCloseTo(strip, PX_DIGITS);
+    expect(tiles.get('b')?.width).toBeGreaterThanOrEqual(10);
+    expect(tiles.get('c')?.width).toBeGreaterThanOrEqual(10);
+  });
+
   it('keeps share collapse in a nested column when the top-level column shrinks', () => {
     const root = col([2, 1], row([1, 1], col([1, 1], { kind: 'tile', id: 'a', collapsed: { edge: 'top' } }, t('b')), t('c')), t('d'));
     const size = { width: 400, height: 310 };
