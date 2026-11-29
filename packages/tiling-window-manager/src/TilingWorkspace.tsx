@@ -142,8 +142,8 @@ export function TilingWorkspace(props: TilingWorkspaceProps) {
   const change = (next: TileNode | undefined, heightPx?: number) => {
     if (next !== props.layout || (heightPx !== undefined && heightPx !== props.heightPx)) props.onLayoutChange(next, heightPx);
   };
-  /** Push mode's content height for a tree: the owner's, else the measured one, never under the tree's minimums. */
-  const contentHeightOf = (root: TileNode | undefined) => Math.max(props.heightPx ?? layoutSize().height, minHeightOf(root));
+  /** A tree's content height: push mode's owner height, else the measured one, never under the tree's minimums. */
+  const contentHeightOf = (root: TileNode | undefined) => Math.max((pushes() ? props.heightPx : undefined) ?? layoutSize().height, minHeightOf(root));
   const contentHeight = () => contentHeightOf(props.layout);
   /**
    * Push mode: the height an edited tree `next` renders at; `startPx` is the content height after the edit's start reopened folds.
@@ -272,7 +272,8 @@ export function TilingWorkspace(props: TilingWorkspaceProps) {
       class={`twm${props.class ? ` ${props.class}` : ''}`}
       style={{
         ...props.style,
-        ...(minHeight() ? { 'min-height': `${minHeight()}px` } : {}),
+        // Only growHeight owns the box's min-height; push mode's floor lives in the content height.
+        ...(props.growHeight && minHeight() ? { 'min-height': `${minHeight()}px` } : {}),
         ...(pushes() && boxHeight() !== undefined ? { height: `${boxHeight()}px`, flex: 'none' } : {}),
       }}
       data-grow={props.growHeight || undefined}

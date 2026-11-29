@@ -522,6 +522,31 @@ describe('TilingWorkspace', () => {
     expect(next).toEqual({ kind: 'split', dir: 'column', sizes: [1, 1], children: [t('b'), t('a')] });
   });
 
+  // Two 140px tiles and a gap fit the measured 300px; two 180px tiles don't.
+  it.each([[140, true], [180, false]])('plans a share-mode dock at the measured height, not a retained heightPx: %ipx tiles dock: %s', (minPx, docks) => {
+    const onLayoutChange = vi.fn();
+    const { getByTestId } = render(() => (
+      <TilingWorkspace layout={pair} onLayoutChange={onLayoutChange} gapPx={GAP} heightPx={500} minSize={() => ({ width: MIN, height: minPx })}>
+        {(tile) => <header data-testid={`grip-${tile.id}`} onPointerDown={tile.startMove}>{tile.id}</header>}
+      </TilingWorkspace>
+    ));
+    fireEvent.pointerDown(getByTestId('grip-a'), { button: 0, clientX: 100, clientY: 150 });
+    fireEvent.pointerMove(window, { clientX: 300, clientY: 290 });
+    fireEvent.pointerUp(window, { clientX: 300, clientY: 290 });
+    expect(onLayoutChange).toHaveBeenCalledTimes(docks ? 1 : 0);
+  });
+
+  it('leaves the owner’s min-height alone in push mode without growHeight', () => {
+    const stack: TileNode = { kind: 'split', dir: 'column', sizes: [1, 1], children: [t('a'), t('b')] };
+    const { container } = render(() => (
+      <TilingWorkspace layout={stack} onLayoutChange={() => {}} gapPx={GAP} verticalResize="push" style={{ 'min-height': '400px' }}
+        minSize={() => ({ width: MIN, height: MIN })}>
+        {(tile) => <div>{tile.id}</div>}
+      </TilingWorkspace>
+    ));
+    expect((container.firstElementChild as HTMLElement).style.minHeight).toBe('400px');
+  });
+
   it('keeps five guides on the hovered tile even when the move will reflow the layout', () => {
     const { container, getByTestId, layout } = setup(pair);
     fireEvent.pointerDown(getByTestId('grip-a'), { button: 0, clientX: 100, clientY: 150 });
