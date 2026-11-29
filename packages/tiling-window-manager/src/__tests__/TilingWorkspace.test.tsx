@@ -165,6 +165,23 @@ describe('TilingWorkspace', () => {
     expect(valueAt(onLayoutChange.mock.calls, 0)[0]).toEqual({ kind: 'split', dir: 'column', sizes: [100, 100], children: [t('b'), t('c')] });
   });
 
+  it('grows the workspace when removing the only open tile reopens its folded sibling', () => {
+    const bar = 30;
+    const stack: TileNode = { kind: 'split', dir: 'column', sizes: [200, 100], children: [{ kind: 'tile', id: 'a', collapsed: { edge: 'top' } }, t('b')] };
+    const onLayoutChange = vi.fn<(next: TileNode | undefined, heightPx?: number) => void>();
+    const { getByText } = render(() => (
+      <TilingWorkspace layout={stack} onLayoutChange={onLayoutChange} gapPx={GAP} verticalResize="push" heightPx={bar + 100 + GAP}
+        minSize={(id) => ({ width: MIN, height: id === 'a' ? 200 : 100 })} collapse={{ barPx: bar }}>
+        {(tile) => <button type="button" onClick={tile.remove}>Remove {tile.id}</button>}
+      </TilingWorkspace>
+    ));
+    fireEvent.click(getByText('Remove b'));
+    const [next, heightPx] = valueAt(onLayoutChange.mock.calls, 0);
+    expect(next).toMatchObject(t('a'));
+    expect(next).not.toHaveProperty('collapsed');
+    expect(heightPx).toBeGreaterThanOrEqual(200);
+  });
+
   it('keeps untouched tiles when placing beside a folded tile, which reopens first', () => {
     const bar = 60;
     const small = 20;

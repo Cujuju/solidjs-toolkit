@@ -279,7 +279,11 @@ export function TilingWorkspace(props: TilingWorkspaceProps) {
             id,
             rect,
             startMove: (event) => dockGesture.start(id, event),
-            remove: () => { if (props.layout) restructure(removeTile(editStart(props.layout, id).root, id)); },
+            remove: () => {
+        if (!props.layout) return;
+        const start = editStart(props.layout, id);
+        restructure(removeTile(start.root, id), start.grownPx);
+      },
             dragging: () => dockGesture.dragging() === id,
             visible,
             tabs: group,

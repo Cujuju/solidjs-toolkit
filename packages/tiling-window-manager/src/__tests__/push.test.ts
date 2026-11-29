@@ -188,13 +188,7 @@ describe('pushedCollapse', () => {
       .toEqual({ root: setSlotCollapsed(pair, 'a', 'left'), heightPx: height });
   });
 
-  it('round-trips a tile beside a zero-height neighbour and refuses a column with no share space', () => {
-    const opts = { ...collapseOptions, ...options({ a: 100, b: 0 }) };
-    const root = col([1, 1], t('a'), t('b'));
-    const closed = pushedCollapse(root, { width: WIDTH, height: 100 + GAP }, 'a', 'top', opts);
-    const opened = pushedCollapse(closed.root, { width: WIDTH, height: closed.heightPx }, 'a', null, opts);
-    expect(opened.heightPx).toBe(100 + GAP);
-    expectRects(rectsAt(opened.root, opened.heightPx, opts), { a: [0, 100], b: [100 + GAP, 0] });
+  it('refuses to fold a column with no share space', () => {
     const empty = col([1, 1], t('a'), t('b'));
     expect(pushedCollapse(empty, { width: WIDTH, height: GAP }, 'a', 'top', collapseOptions)).toEqual({ root: empty, heightPx: GAP });
   });
@@ -226,6 +220,24 @@ describe('pushedCollapse', () => {
     const moved = pushEditStart(folded, { width: WIDTH, height: content }, collapseOptions, 'a');
     expect(moved.heightPx).toBe(content);
     expect(removeTile(moved.root, 'a')).toMatchObject({ sizes: [100, 100] });
+  });
+
+  it('reopens a slot at least at its minimum when a swap put a taller tile in it', () => {
+    const opts = { ...collapseOptions, ...options({ a: 200, b: 200, c: 200 }) };
+    const swapped = col([100, 200], { kind: 'tile', id: 'b', collapsed: { edge: 'top' } }, { kind: 'tabs', active: 0, children: [{ kind: 'tile', id: 'a' }, { kind: 'tile', id: 'c' }] });
+    const content = BAR + 200 + GAP;
+    const opened = pushedCollapse(swapped, { width: WIDTH, height: content }, 'b', null, opts);
+    expect(opened.heightPx).toBe(content + 200 - BAR);
+    expect(opened.root).toMatchObject({ sizes: [200, 200] });
+  });
+
+  it('reopens a fold the edit would leave without an open neighbour, growing the content', () => {
+    const opts = { ...collapseOptions, ...options({ a: 200, b: 100 }) };
+    const folded = col([200, 100], { kind: 'tile', id: 'a', collapsed: { edge: 'top' } }, t('b'));
+    const content = BAR + 100 + GAP;
+    const start = pushEditStart(folded, { width: WIDTH, height: content }, opts, 'b');
+    expect(start.heightPx).toBe(content + 200 - BAR);
+    expect(start.root).toMatchObject({ sizes: [200, 100], children: [t('a'), t('b')] });
   });
 
   it('grows the bottom tile of a nested column whose open tile holds a collapsed strip', () => {

@@ -1,7 +1,7 @@
 import { computeTileLayout, DEFAULT_COLLAPSED_PX, minimumSize, type LayoutHandle, type TileLayout, type TileLayoutOptions, type TileSize } from './layout.js';
 import { canCollapse, collapsedIndices, setSlotCollapsed, type CollapsePermission } from './tileCollapse.js';
-import { resizeSplit } from './tileEdits.js';
-import { EVEN_SPLIT_PARTS, findSlot, nodeAt, type CollapseEdge, type TileNode, type TilePath, type TileSplit } from './tileTree.js';
+import { removeTile, resizeSplit } from './tileEdits.js';
+import { EVEN_SPLIT_PARTS, findSlot, nodeAt, slotKey, type CollapseEdge, type TileNode, type TilePath, type TileSplit } from './tileTree.js';
 import { valueAt } from './valueAt.js';
 
 /** One arrow press moves a pushing divider this far. */
@@ -157,6 +157,18 @@ export function pushEditStart(root: TileNode, size: TileSize, options: TileLayou
   if (movedId && moved?.parent === start.root && moved.slot.kind === 'tile' && moved.slot.collapsed) {
     start = { ...start, root: setSlotCollapsed(start.root, movedId, null) };
   }
+  // Taking the moved tile out can leave a top-level fold with no open neighbour, which the tree repair reopens.
+  // Reopen those here instead, so the content grows by their come-back sizes.
+  const top = start.root;
+  if (movedId && top.kind === 'split' && top.dir === 'column') {
+    const rest = removeTile(top, movedId);
+    for (const child of top.children) {
+      if (child.kind === 'split' || !child.collapsed) continue;
+      const id = slotKey(child);
+      if (findSlot(rest, id)?.slot.collapsed) continue;
+      start = pushedCollapse(start.root, { width: size.width, height: start.heightPx }, id, null, options);
+    }
+  }
   return start;
 }
 
@@ -173,6 +185,8 @@ export function pushedCollapse(
   const layout = computeTileLayout(root, size, { ...options, columnCollapseShrinks: true });
   const heights = columnHeights(layout);
   const column = heights.get(location.parent)!;
+  // A swap can move a taller tile into a folded slot, so a reopen gets at least the slot's minimum.
+  if (edge === null) column[location.index] = Math.max(valueAt(column, location.index), minimumSize(nodeAt(next, location.path)!, options).height);
   const h = valueAt(column, location.index);
   // Open tiles left with no height would get zero shares, which a reopen cannot convert back to pixels.
   const collapsed = collapsedIndices(location.parent);
