@@ -536,7 +536,7 @@ describe('TilingWorkspace', () => {
     expect(onLayoutChange).toHaveBeenCalledTimes(docks ? 1 : 0);
   });
 
-  it('leaves the owner’s min-height alone in push mode without growHeight', () => {
+  it('keeps the owner’s min-height beside the tiles’ minimums in push mode', () => {
     const stack: TileNode = { kind: 'split', dir: 'column', sizes: [1, 1], children: [t('a'), t('b')] };
     const { container } = render(() => (
       <TilingWorkspace layout={stack} onLayoutChange={() => {}} gapPx={GAP} verticalResize="push" style={{ 'min-height': '400px' }}
@@ -544,7 +544,22 @@ describe('TilingWorkspace', () => {
         {(tile) => <div>{tile.id}</div>}
       </TilingWorkspace>
     ));
-    expect((container.firstElementChild as HTMLElement).style.minHeight).toBe('400px');
+    expect((container.firstElementChild as HTMLElement).style.minHeight).toBe(`max(400px, ${2 * MIN + GAP}px)`);
+  });
+
+  it('renders and folds at the tiles’ minimums when an automatic push height measures below them', () => {
+    const tall = 180;
+    const stack: TileNode = { kind: 'split', dir: 'column', sizes: [1, 1], children: [t('a'), t('b')] };
+    const onLayoutChange = vi.fn<(next: TileNode | undefined, heightPx?: number) => void>();
+    const { container, getByText } = render(() => (
+      <TilingWorkspace layout={stack} onLayoutChange={onLayoutChange} gapPx={GAP} verticalResize="push" collapse
+        minSize={() => ({ width: MIN, height: tall })}>
+        {(tile) => <button type="button" onClick={() => tile.collapse.set('top')}>Fold {tile.id}</button>}
+      </TilingWorkspace>
+    ));
+    expect(tileBox(container, 'a').height).toBe(`${tall}px`);
+    fireEvent.click(getByText('Fold a'));
+    expect(valueAt(onLayoutChange.mock.calls, 0)[0]).toMatchObject({ children: [{ collapsed: { comeBackPx: tall } }, t('b')] });
   });
 
   it('keeps five guides on the hovered tile even when the move will reflow the layout', () => {
