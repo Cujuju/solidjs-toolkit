@@ -153,6 +153,7 @@ describe('PillToggle keyboard contract', () => {
     const onToggle = vi.fn();
     const { dispose, toggle } = renderToggle({ enabled: false, onToggle });
     toggle().dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true }));
+    expect(onToggle).toHaveBeenCalledTimes(1);
     for (let i = 0; i < 5; i++) {
       const ev = new KeyboardEvent('keydown', { key: ' ', repeat: true, bubbles: true, cancelable: true });
       toggle().dispatchEvent(ev);
