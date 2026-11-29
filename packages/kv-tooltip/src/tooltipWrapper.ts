@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, createUniqueId, onCleanup, onMount, type Accessor, type JSX } from 'solid-js';
+import { createEffect, createMemo, createSignal, createUniqueId, onCleanup, type Accessor, type JSX } from 'solid-js';
 import type { KvTooltipProps } from './types.js';
 
 /** Visually hidden. Inline, not a class, so it stays hidden without the package stylesheet. */
@@ -63,7 +63,8 @@ export function createTooltipDescription(
   // Bumped on any DOM change under the wrapper that the trigger probes below
   // depend on, so they follow the live trigger rather than only prop changes.
   const [triggerDomTick, setTriggerDomTick] = createSignal(0);
-  onMount(() => {
+  createEffect(() => {
+    if (!hasDescription()) return;
     const el = wrapperEl();
     if (!el) return;
     const observer = new MutationObserver(() => setTriggerDomTick((n) => n + 1));
@@ -74,7 +75,7 @@ export function createTooltipDescription(
       attributeFilter: FOCUSABLE_ATTRIBUTES,
     });
     onCleanup(() => observer.disconnect());
-    // The wrapper only has children once rendered; seed the memo below.
+    // Probe the existing trigger when observation starts.
     setTriggerDomTick((n) => n + 1);
   });
 
@@ -83,6 +84,7 @@ export function createTooltipDescription(
    * reports — Solid's Portal marker enters and leaves on every show.
    */
   const triggerChild = createMemo<HTMLElement | null>(() => {
+    if (!hasDescription()) return null;
     triggerDomTick();
     // The control users reach, even when nested (`<span><button>`); else the first child.
     return (
@@ -120,9 +122,7 @@ export function createTooltipDescription(
    */
   const [childFocusable, setChildFocusable] = createSignal(false);
   createEffect(() => {
-    // Track the description so the probe re-runs on the same edges the wiring
-    // above does; the DOM read itself is untracked by nature.
-    hasDescription();
+    if (!hasDescription()) return;
     triggerDomTick();
     const el = wrapperEl();
     if (!el) return;
