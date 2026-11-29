@@ -562,7 +562,8 @@ describe('TilingWorkspace', () => {
     // jsdom applies no stylesheet, so the `.twm` rule is checked in source.
     const css = import.meta.glob('../styles.css', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
     // Each workspace resets the variable, so a nested one never inherits an outer push minimum.
-    expect(css['../styles.css']).toMatch(/\.twm \{[^}]*--twm-min-height: 0px;[^}]*min-height: var\(--twm-min-height\);/);
+    expect(css['../styles.css']).toMatch(/@layer cujuju-defaults \{\s*(?:\/\*[^*]*\*\/\s*)?\.twm \{\s*--twm-min-height: 0px;/);
+    expect(css['../styles.css']).toMatch(/\.twm \{[^}]*min-height: var\(--twm-min-height\);/);
   });
 
   it('renders and folds at the tiles’ minimums when an automatic push height measures below them', () => {
