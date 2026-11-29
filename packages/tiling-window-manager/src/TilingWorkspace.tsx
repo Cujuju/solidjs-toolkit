@@ -153,13 +153,19 @@ export function TilingWorkspace(props: TilingWorkspaceProps) {
     const content = grownPx ?? (props.heightPx === undefined ? undefined : contentHeight());
     return pushes() && content !== undefined ? Math.max(content, minHeightOf(next), props.minHeightPx ?? 0) : undefined;
   };
-  /** An edit's tree and reported height. Folded top-level tiles the edit leaves alone keep their come-back pixels. */
+  /**
+   * Push mode: `next` at a reported `heightPx`, with top-level folds the edit leaves alone keeping their come-back pixels.
+   * An automatic height keeps share semantics: folds scale with the host, as open tiles do.
+   */
+  const keepFolds = (next: TileNode | undefined, heightPx: number | undefined) => {
+    if (!pushes() || !next || !props.layout || heightPx === undefined) return next;
+    const width = layoutSize().width;
+    return keepComeBacks(props.layout, { width, height: contentHeight() }, next, { width, height: heightPx }, baseOptions());
+  };
+  /** An edit's tree and reported height. */
   const settle = (next: TileNode | undefined, grownPx?: number) => {
     const heightPx = editHeight(next, grownPx);
-    if (!pushes() || !next || !props.layout) return { next, heightPx };
-    const width = layoutSize().width;
-    const kept = keepComeBacks(props.layout, { width, height: contentHeight() }, next, { width, height: heightPx ?? contentHeightOf(next) }, baseOptions());
-    return { next: kept, heightPx };
+    return { next: keepFolds(next, heightPx), heightPx };
   };
   /** The tree an edit touching these tiles starts from, and the content height when reopening a target grew it. */
   const editStart = (root: TileNode, movedId?: string, targetId?: string): { root: TileNode; grownPx?: number } => {
@@ -321,7 +327,7 @@ export function TilingWorkspace(props: TilingWorkspaceProps) {
           );
         }}
       </For>
-      <ResizeLayer root={props.layout} layout={layout()} size={layoutSize()} draft={draft()} setDraft={endDraft} onChange={(next, heightPx) => (heightPx === undefined ? restructure(next) : change(next, heightPx))}
+      <ResizeLayer root={props.layout} layout={layout()} size={layoutSize()} draft={draft()} setDraft={endDraft} onChange={(next, heightPx) => (heightPx === undefined ? restructure(next) : change(keepFolds(next, heightPx), heightPx))}
         pushHeightPx={pushes() && props.layout ? layoutSize().height : undefined} pushFloorPx={props.minHeightPx}
         optionsFor={(root) => optionsFor(tileIds(root))} readout={!!props.readout} onPointerDrag={setResizing}
         onReadoutChange={setReadoutActive}

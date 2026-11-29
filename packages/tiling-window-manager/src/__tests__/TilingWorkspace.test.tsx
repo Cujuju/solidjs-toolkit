@@ -357,6 +357,45 @@ describe('TilingWorkspace', () => {
     expect(valueAt(next.sizes, 0) * shareSpacePx / totalShare).toBeCloseTo(comeBackPx);
   });
 
+  it('keeps a folded tile’s come-back size when a divider push adopts the floor height', () => {
+    const bar = 30;
+    const comeBackPx = 100;
+    const stack: TileNode = {
+      kind: 'split', dir: 'column', sizes: [comeBackPx, 100, 100], children: [{ kind: 'tile', id: 'a', collapsed: { edge: 'top' } }, t('b'), t('c')],
+    };
+    const onLayoutChange = vi.fn<(next: TileNode | undefined, heightPx?: number) => void>();
+    const { getAllByRole } = render(() => (
+      <TilingWorkspace layout={stack} onLayoutChange={onLayoutChange} gapPx={GAP} verticalResize="push" heightPx={bar + 200 + 2 * GAP}
+        minHeightPx={320} minSize={() => ({ width: MIN, height: MIN })} collapse={{ barPx: bar }}>
+        {(tile) => <div>{tile.id}</div>}
+      </TilingWorkspace>
+    ));
+    // The b–c divider: the last separator in the column before the bottom edge.
+    const dividers = getAllByRole('separator').filter((el) => el.getAttribute('aria-orientation') === 'horizontal' && !el.getAttribute('aria-label')?.includes('bottom'));
+    fireEvent.keyDown(dividers[dividers.length - 1]!, { key: 'ArrowDown' });
+    const [next, heightPx] = valueAt(onLayoutChange.mock.calls, 0) as [Extract<TileNode, { kind: 'split' }>, number];
+    const { splitSpaces } = computeTileLayout(next, { width: WIDTH, height: heightPx }, { gapPx: GAP, minSizes: new Map(), barPx: bar, columnCollapseShrinks: true });
+    const { shareSpacePx, totalShare } = defined(splitSpaces.get(next), 'top-level column space');
+    expect(valueAt(next.sizes, 0) * shareSpacePx / totalShare).toBeCloseTo(comeBackPx);
+  });
+
+  it('leaves folded shares alone when an edit keeps the height automatic', () => {
+    const stack: TileNode = {
+      kind: 'split', dir: 'column', sizes: [100, 100, 100], children: [{ kind: 'tile', id: 'a', collapsed: { edge: 'top' } }, t('b'), t('c')],
+    };
+    const onLayoutChange = vi.fn<(next: TileNode | undefined, heightPx?: number) => void>();
+    const { getByText } = render(() => (
+      <TilingWorkspace layout={stack} onLayoutChange={onLayoutChange} gapPx={GAP} verticalResize="push" minSize={() => ({ width: MIN, height: MIN })} collapse={{ barPx: 30 }}>
+        {(tile) => <button type="button" onClick={tile.remove}>Remove {tile.id}</button>}
+      </TilingWorkspace>
+    ));
+    fireEvent.click(getByText('Remove c'));
+    const [next, heightPx] = valueAt(onLayoutChange.mock.calls, 0) as [Extract<TileNode, { kind: 'split' }>, number | undefined];
+    expect(heightPx).toBeUndefined();
+    // Share semantics: a's come-back scales with the host, like b.
+    expect(next.sizes).toEqual([100, 100]);
+  });
+
   it('opens the dock menu when a folded tile is dropped on the centre of another', () => {
     const bar = 60;
     const stack: TileNode = { kind: 'split', dir: 'column', sizes: [100, 100], children: [{ kind: 'tile', id: 'a', collapsed: { edge: 'top' } }, t('b')] };

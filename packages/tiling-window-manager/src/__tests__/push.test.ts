@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { computeTileLayout, type TileLayoutOptions, type TileSize } from '../layout.js';
-import { canPushCollapse, equalisedPush, pushEditStart, pushedCollapse, pushedLayout, type PushedLayout, type PushTarget } from '../push.js';
+import { canPushCollapse, equalisedPush, keepComeBacks, pushEditStart, pushedCollapse, pushedLayout, type PushedLayout, type PushTarget } from '../push.js';
 import { setSlotCollapsed } from '../tileCollapse.js';
 import { removeTile } from '../tileEdits.js';
 import { normalize } from '../tileRepair.js';
@@ -279,5 +279,45 @@ describe('pushedCollapse', () => {
     const result = pushedCollapse(root, size, 'a', 'top', collapseOptions);
     expect(result.root).toBe(root);
     expect(result.heightPx).toBe(height);
+  });
+});
+
+describe('keepComeBacks', () => {
+  const fold = (id: string): TileNode => ({ kind: 'tile', id, collapsed: { edge: 'top' } });
+  /** Come-back pixels of each top-level fold at `height`; open slots read undefined. */
+  function comeBacks(root: TileSplit, height: number) {
+    const space = defined(computeTileLayout(root, { width: WIDTH, height }, collapseOptions).splitSpaces.get(root), 'column space');
+    return root.children.map((child, i) => (child.kind !== 'split' && child.collapsed ? root.sizes[i]! * space.shareSpacePx / space.totalShare : undefined));
+  }
+  // Two bars, two gaps and 100px of open share: one pixel per share, then a 70px taller floor stretches the open share.
+  const content = 2 * BAR + 2 * GAP + 100;
+  const stretched = content + 70;
+  const keep = (prev: TileSplit, next: TileSplit, prevHeight = content) =>
+    keepComeBacks(prev, { width: WIDTH, height: prevHeight }, next, { width: WIDTH, height: stretched }, collapseOptions) as TileSplit;
+
+  it('keeps come-backs with their places across a swap of two folds', () => {
+    const prev = col([100, 200, 100], fold('a'), fold('b'), t('c'));
+    const swapped = col([100, 200, 100], fold('b'), fold('a'), t('c'));
+    const kept = comeBacks(keep(prev, swapped), stretched);
+    expect(kept[0]).toBeCloseTo(100, PX_DIGITS);
+    expect(kept[1]).toBeCloseTo(200, PX_DIGITS);
+  });
+
+  it('keeps a folded tab group’s come-back when its active tab is removed', () => {
+    const prev = col([100, 100], { kind: 'tabs', active: 0, collapsed: { edge: 'top' }, children: [{ kind: 'tile', id: 'a' }, { kind: 'tile', id: 'b' }] }, t('c'));
+    const next = removeTile(prev, 'a') as TileSplit;
+    expect(comeBacks(keep(prev, next, BAR + GAP + 100), stretched)[0]).toBeCloseTo(100, PX_DIGITS);
+  });
+
+  it('follows a fold to its new place when an edit shifts the column', () => {
+    const prev = col([100, 100, 100], t('x'), fold('a'), t('c'));
+    const next = col([100, 100], fold('a'), t('c'));
+    expect(comeBacks(keep(prev, next, BAR + 2 * GAP + 200), stretched)[0]).toBeCloseTo(100, PX_DIGITS);
+  });
+
+  it('leaves a fold with no previous pixels alone instead of zeroing its share', () => {
+    const prev = col([100, 100], fold('a'), t('b'));
+    const next = col([100, 100, 50], fold('a'), t('b'), t('n'));
+    expect(keep(prev, next, BAR + GAP)).toBe(next);
   });
 });
