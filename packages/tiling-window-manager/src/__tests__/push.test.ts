@@ -281,3 +281,32 @@ describe('pushedCollapse', () => {
     expect(result.heightPx).toBe(height);
   });
 });
+
+describe('a top-level fold’s come-back size', () => {
+  const fold = (id: string, comeBackPx: number): TileNode => ({ kind: 'tile', id, collapsed: { edge: 'top', comeBackPx } });
+  // One bar, one gap and 100px of open share, then 70px more from a floor an edit adopted.
+  const stretched = BAR + GAP + 100 + 70;
+
+  it('is recorded in pixels when the slot folds', () => {
+    const closed = pushedCollapse(col([100, 200], t('a'), t('b')), { width: WIDTH, height: 300 + GAP }, 'a', 'top', collapseOptions);
+    expect((closed.root as TileSplit).children[0]).toEqual({ kind: 'tile', id: 'a', collapsed: { edge: 'top', comeBackPx: 100 } });
+  });
+
+  it('survives normalize, which rescales shares', () => {
+    const root = col([100, 200], fold('a', 100), t('b'));
+    expect((normalize(root) as TileSplit).children[0]).toEqual(fold('a', 100));
+  });
+
+  it('reopens at its pixels whatever the content height or its share', () => {
+    const root = col([7, 100], fold('a', 100), t('b'));
+    const result = pushedCollapse(root, { width: WIDTH, height: stretched }, 'a', null, collapseOptions);
+    expect(result.heightPx).toBe(stretched + 100 - BAR);
+    expect(rectsAt(result.root, result.heightPx, collapseOptions).a?.height).toBeCloseTo(100, PX_DIGITS);
+  });
+
+  it('survives an edge change', () => {
+    const root = col([100, 100, 100], t('a'), fold('b', 100), t('c'));
+    const turned = pushedCollapse(root, { width: WIDTH, height: stretched }, 'b', 'bottom', collapseOptions);
+    expect((turned.root as TileSplit).children[1]).toEqual({ kind: 'tile', id: 'b', collapsed: { edge: 'bottom', comeBackPx: 100 } });
+  });
+});

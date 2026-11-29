@@ -1,13 +1,20 @@
 import { repairCollapse } from './tileCollapse.js';
-import { canonicalize, isShare, repairShares, UNIT_SHARE, type CollapseEdge, type TileLeaf, type TileNode, type TileSlot } from './tileTree.js';
+import { canonicalize, isShare, repairShares, UNIT_SHARE, type CollapseEdge, type TileCollapse, type TileLeaf, type TileNode, type TileSlot } from './tileTree.js';
 
 const record = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object';
 const EDGES: readonly unknown[] = ['left', 'right', 'top', 'bottom'] satisfies CollapseEdge[];
 const isEdge = (value: unknown): value is CollapseEdge => EDGES.includes(value);
 
+function collapseState(value: unknown): TileCollapse | undefined {
+  if (!record(value) || !isEdge(value.edge)) return undefined;
+  const px = value.comeBackPx;
+  return typeof px === 'number' && Number.isFinite(px) && px > 0 ? { edge: value.edge, comeBackPx: px } : { edge: value.edge };
+}
+
 function slotState(node: Record<string, unknown>): Pick<TileSlot, 'collapsed' | 'lastCollapseEdge'> {
+  const collapsed = collapseState(node.collapsed);
   return {
-    ...(record(node.collapsed) && isEdge(node.collapsed.edge) ? { collapsed: { edge: node.collapsed.edge } } : {}),
+    ...(collapsed ? { collapsed } : {}),
     ...(isEdge(node.lastCollapseEdge) ? { lastCollapseEdge: node.lastCollapseEdge } : {}),
   };
 }

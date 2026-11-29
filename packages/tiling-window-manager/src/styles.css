@@ -5,7 +5,8 @@
 .twm {
   position: relative;
   min-width: 0;
-  min-height: 0;
+  /* Push mode sets --twm-min-height inline to the tiles' minimums; host CSS can override min-height. */
+  min-height: var(--twm-min-height);
   overflow: hidden;
 }
 /* A growing workspace shows a preview that reaches below its current height. */
@@ -39,6 +40,10 @@
 }
 /* The grab area overhangs a gap narrower than --twm-handle-grab, so spacing and grab size stay independent. */
 @layer cujuju-defaults {
+  /* Each workspace resets it, so a nested workspace never inherits an outer push minimum. */
+  .twm {
+    --twm-min-height: 0px;
+  }
   .twm-handle::before {
     --twm-handle-overhang: min(0px, calc((100% - var(--twm-handle-grab, 12px)) / 2));
   }

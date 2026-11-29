@@ -129,7 +129,8 @@ export function setSlotCollapsed(root: TileNode, id: string, edge: CollapseEdge 
   const { slot, parent, index } = location;
   if (edge === null) return !slot.collapsed ? root : parent ? replaceNode(root, parent, reopen(parent, index)) : expandedSlot(slot);
   if (slot.collapsed?.edge === edge) return root;
-  return replaceNode(root, slot, { ...slot, collapsed: { edge } });
+  // A new edge keeps the fold's come-back size.
+  return replaceNode(root, slot, { ...slot, collapsed: { ...slot.collapsed, edge } });
 }
 
 /** Opens one slot and rolls every sibling slot in its split toward it. Nested splits cannot roll, so they stay open. */

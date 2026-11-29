@@ -9,7 +9,7 @@ Split-pane tiles for SolidJS. Users resize tiles by dragging the gaps, re-dock t
   - `placement="preserve"` (the default): the new tile only splits the tile it is placed on. Both keep their minimums, and every other tile stays put (`planInsertion`).
   - `placement="reflow"`: the new tile takes half the target's share, and other tiles may move but never drop below their minimums (`planReflow`). Use this when a full workspace should still accept tiles.
 - **Grow:** with `growHeight`, the workspace sets its own `min-height` to its tiles' minimums, so placing or moving tiles can make it taller. Put it in a scrolling container.
-- **Push resize:** with `verticalResize="push"`, a horizontal divider resizes the tile above it and moves everything below, and a handle on the bottom edge resizes the bottom tiles. The workspace's height changes with them: `onLayoutChange(next, heightPx)` reports it, and the owner passes it back as `heightPx`. Dragging near the scroller's edge scrolls it. Collapse applies to the top-level column and rows, and open tiles stretch to fill the workspace when the content height falls below the floor.
+- **Push resize:** with `verticalResize="push"`, a horizontal divider resizes the tile above it and moves everything below, and a handle on the bottom edge resizes the bottom tiles. The workspace's height changes with them: `onLayoutChange(next, heightPx)` reports it, and the owner passes it back as `heightPx`. Dragging near the scroller's edge scrolls it. The content is never shorter than the tiles' minimums, which also become the workspace's default `min-height` (`--twm-min-height`); host CSS or `style` can override it. Collapse applies to the top-level column and rows, and open tiles stretch to fill the workspace when the content height falls below the floor.
 
 Opt-in features:
 
@@ -60,7 +60,7 @@ These are pure functions with no DOM. Import them from `@cujuju/solidjs-tiling-w
 - Collapse: `setSlotCollapsed`, `canCollapse`, `expandSlotAlone`, `collapseSlotAlone`, `shareHolders`, `viewShares`.
 - Layout and planning: `computeTileLayout`, `minimumSize`, `resizedShares`, `planInsertion`, `planReflow`, `planTab`, `planMove`, `resizeGuides`, `planTabFold`.
 
-A slot is a tile or a tab group. Collapse state lives on slots: a collapsed slot keeps its own share as its come-back size while the neighbour that shows its space holds it.
+A slot is a tile or a tab group. Collapse state lives on slots: a collapsed slot keeps its own share as its come-back size while the neighbour that shows its space holds it. In push mode, a fold in the top-level column records its come-back height in pixels (`collapsed.comeBackPx`), so content height changes and edits never resize it.
 
 ## Theming
 

@@ -22,20 +22,28 @@ type Options = Pick<TileLayoutOptions, 'gapPx' | 'minSizes'>;
 /** Each column child's own pixels: open heights without held strips, collapsed come-back sizes. */
 type Heights = Map<TileSplit, number[]>;
 
-function columnHeights(layout: TileLayout): Heights {
+/**
+ * Column heights of `root`'s layout. A top-level fold's `comeBackPx` is its height, so no content height or share edit rescales it.
+ * Callers lay out at least the tree's minimum height, so open tiles always have pixels to measure.
+ */
+function columnHeights(layout: TileLayout, root: TileNode): Heights {
   const heights: Heights = new Map();
   for (const [split, { shareSpacePx, totalShare }] of layout.splitSpaces) {
     if (split.dir !== 'column') continue;
     // Handle shares already reverse holder transfers and match clamped pixels. Without a handle, stored shares are exact.
     const shares = layout.handles.find((handle) => handle.split === split)?.sizes ?? split.sizes;
-    heights.set(split, shares.map((share) => share * shareSpacePx / totalShare));
+    heights.set(split, shares.map((share, i) => {
+      const child = valueAt(split.children, i);
+      const comeBackPx = split === root && child.kind !== 'split' ? child.collapsed?.comeBackPx : undefined;
+      return comeBackPx ?? share * shareSpacePx / totalShare;
+    }));
   }
   return heights;
 }
 
 export function equalisedPush(root: TileNode, layout: TileLayout, handle: LayoutHandle): TileNode {
   const { split, path, a, b, minimums } = handle;
-  const sizes = columnHeights(layout).get(split);
+  const sizes = columnHeights(layout, root).get(split);
   if (!sizes) throw new Error('Push divider has no column heights');
   const total = valueAt(sizes, a) + valueAt(sizes, b);
   const first = Math.max(valueAt(minimums, a), Math.min(total / EVEN_SPLIT_PARTS, total - valueAt(minimums, b)));
@@ -105,7 +113,7 @@ function withFloor(root: TileNode, heightPx: number, floorPx: number, heights: H
 export function pushedLayout(
   root: TileNode, layout: TileLayout, heightPx: number, target: PushTarget, deltaPx: number, options: Options, floorPx = 0,
 ): PushedLayout {
-  const heights = columnHeights(layout);
+  const heights = columnHeights(layout, root);
   /** How far the workspace can shrink before the floor gives the rest back to the bottom tiles. */
   const headroom = Math.max(0, heightPx - floorPx);
   if (target === 'bottom') {
@@ -185,17 +193,17 @@ export function pushedCollapse(
     return { root: next, heightPx: size.height };
   }
   const layout = computeTileLayout(root, size, { ...options, columnCollapseShrinks: true });
-  const heights = columnHeights(layout);
+  const heights = columnHeights(layout, root);
   const column = heights.get(location.parent)!;
   // A swap can move a taller tile into a folded slot, so a reopen gets at least the slot's minimum.
   if (edge === null) column[location.index] = Math.max(valueAt(column, location.index), minimumSize(nodeAt(next, location.path)!, options).height);
   const h = valueAt(column, location.index);
-  // Open tiles left with no height would get zero shares, which a reopen cannot convert back to pixels.
-  const collapsed = collapsedIndices(location.parent);
-  const restPx = column.reduce((sum, px, i) => (i === location.index || collapsed.has(i) ? sum : sum + px), 0);
-  if (edge !== null && restPx <= 0) return { root, heightPx: size.height };
+  // Folding needs open pixels to measure the come-back size and leave its siblings.
+  if (edge !== null && !((layout.splitSpaces.get(location.parent)?.shareSpacePx ?? 0) > 0)) return { root, heightPx: size.height };
   const bar = options.barPx ?? DEFAULT_COLLAPSED_PX;
   const delta = edge === null ? h - bar : bar - h;
-  const pushed = pushPath(root, location.path, delta, heights, nodeAt(next, location.path));
+  const toggled = nodeAt(next, location.path);
+  const replacement = edge !== null && toggled && toggled.kind !== 'split' ? { ...toggled, collapsed: { edge, comeBackPx: h } } : toggled;
+  const pushed = pushPath(root, location.path, delta, heights, replacement);
   return { root: pushed, heightPx: size.height + delta };
 }
