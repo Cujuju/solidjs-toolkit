@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { computeTileLayout } from '../layout.js';
-import { PUSH_KEY_STEP_PX } from '../push.js';
+import { PUSH_KEY_STEP_PX, pushedCollapse } from '../push.js';
 import { TilingWorkspace } from '../TilingWorkspace.js';
 import { tileIds, type TileNode } from '../tileTree.js';
 import { defined, valueAt } from '../../../_shared/testing.js';
@@ -37,6 +37,13 @@ function setup(initial: TileNode | undefined, placing?: { id: string; label: str
     </TilingWorkspace>
   ));
   return { ...view, layout, setLayout, onLayoutChange, onPlace };
+}
+
+/** The pixels top-level fold `id` of `root` reopens at, from a content height of `heightPx`. */
+function reopenedPx(root: TileNode, heightPx: number, id: string, barPx: number): number {
+  const options = { gapPx: GAP, minSizes: new Map(), barPx, columnCollapseShrinks: true };
+  const opened = pushedCollapse(root, { width: WIDTH, height: heightPx }, id, null, options);
+  return defined(computeTileLayout(opened.root, { width: WIDTH, height: opened.heightPx }, options).tiles.get(id), id).height;
 }
 
 const tileBox = (container: HTMLElement, id: string) => (container.querySelector(`[data-tile-id="${id}"]`) as HTMLElement).style;
@@ -121,7 +128,7 @@ describe('TilingWorkspace', () => {
     const bar = 30;
     const floor = 320;
     const stack: TileNode = {
-      kind: 'split', dir: 'column', sizes: [100, 60, 140], children: [{ kind: 'tile', id: 'a', collapsed: { edge: 'top' } }, t('b'), t('c')],
+      kind: 'split', dir: 'column', sizes: [100, 60, 140], children: [{ kind: 'tile', id: 'a', collapsed: { edge: 'top', comeBackPx: 100 } }, t('b'), t('c')],
     };
     const onLayoutChange = vi.fn<(next: TileNode | undefined, heightPx?: number) => void>();
     const { getByLabelText } = render(() => (
@@ -133,9 +140,10 @@ describe('TilingWorkspace', () => {
     fireEvent.dblClick(getByLabelText('Resize tiles (double-click to equalise)'));
     const [next, heightPx] = valueAt(onLayoutChange.mock.calls, 0);
     expect(heightPx).toBe(floor);
-    // Open tiles split the rendered space evenly at 1px per share; a keeps its 100px come-back size.
+    // Open tiles split the rendered space evenly; a keeps its 100px come-back size.
     const openPx = floor - bar - 2 * GAP;
     expect(next).toMatchObject({ sizes: [100, openPx / 2, openPx / 2] });
+    expect(reopenedPx(next as TileNode, floor, 'a', bar)).toBeCloseTo(100);
   });
 
   it('reports nothing for a row-divider step that changes nothing while the content is below the floor', () => {
@@ -317,13 +325,16 @@ describe('TilingWorkspace', () => {
     expect(heightPx).toBeUndefined();
   });
 
-  it('reports the placed tree’s minimum height when a reflow placement raises it above the set height', () => {
+  it.each([
+    ['set', HEIGHT],
+    ['automatic', undefined],
+  ])('reports the placed tree’s minimum height when a reflow placement raises it above a %s height', (_mode, heightPx) => {
     const tallMin = 250;
-    // n 250 + gap + a 100 needs 360px, above the 300px set height.
+    // n 250 + gap + a 100 needs 360px, above the 300px height.
     const needed = tallMin + GAP + 100;
     const onPlace = vi.fn<(id: string, next: TileNode, heightPx?: number) => void>();
     const { getByLabelText } = render(() => (
-      <TilingWorkspace layout={t('a')} onLayoutChange={() => {}} gapPx={GAP} verticalResize="push" heightPx={HEIGHT} growHeight placement="reflow"
+      <TilingWorkspace layout={t('a')} onLayoutChange={() => {}} gapPx={GAP} verticalResize="push" heightPx={heightPx} growHeight placement="reflow"
         minSize={(id) => ({ width: MIN, height: id === 'n' ? tallMin : 100 })} placing={{ id: 'n', label: 'Chart' }} onPlace={onPlace} keyboardPlacement>
         {(tile) => <div>{tile.id}</div>}
       </TilingWorkspace>
@@ -334,13 +345,31 @@ describe('TilingWorkspace', () => {
     expect(valueAt(onPlace.mock.calls, 0)[2]).toBe(needed);
   });
 
+  it('leaves an automatic height alone when reopening the placement target shrinks the content', () => {
+    const bar = 60;
+    // a's 40px come-back is shorter than its 60px bar.
+    const stack: TileNode = {
+      kind: 'split', dir: 'column', sizes: [40, 100, 100], children: [{ kind: 'tile', id: 'a', collapsed: { edge: 'top', comeBackPx: 40 } }, t('b'), t('c')],
+    };
+    const onPlace = vi.fn<(id: string, next: TileNode, heightPx?: number) => void>();
+    const { getByRole } = render(() => (
+      <TilingWorkspace layout={stack} onLayoutChange={() => {}} gapPx={GAP} verticalResize="push"
+        minSize={() => ({ width: MIN, height: 10 })} collapse={{ barPx: bar }} placing={{ id: 'n', label: 'Chart' }} onPlace={onPlace}>
+        {(tile) => <div>{tile.id}</div>}
+      </TilingWorkspace>
+    ));
+    fireEvent.click(getByRole('dialog', { name: 'Place Chart' }), { clientX: WIDTH / 2, clientY: 2 });
+    const [id, , heightPx] = valueAt(onPlace.mock.calls, 0);
+    expect(id).toBe('n');
+    expect(heightPx).toBeUndefined();
+  });
+
   it('keeps a folded tile’s come-back size when a placement adopts the floor height', () => {
     const bar = 30;
     const floor = 320;
     const comeBackPx = 100;
-    // Content of 250px: a's bar, two gaps and 200px of open shares at 1px each, so a comes back at 100px.
     const stack: TileNode = {
-      kind: 'split', dir: 'column', sizes: [comeBackPx, 100, 100], children: [{ kind: 'tile', id: 'a', collapsed: { edge: 'top' } }, t('b'), t('c')],
+      kind: 'split', dir: 'column', sizes: [comeBackPx, 100, 100], children: [{ kind: 'tile', id: 'a', collapsed: { edge: 'top', comeBackPx } }, t('b'), t('c')],
     };
     const onPlace = vi.fn<(id: string, next: TileNode, heightPx?: number) => void>();
     const { getByRole } = render(() => (
@@ -352,16 +381,15 @@ describe('TilingWorkspace', () => {
     fireEvent.click(getByRole('dialog', { name: 'Place Chart' }), { clientX: 400, clientY: 100 });
     const [, next, heightPx] = valueAt(onPlace.mock.calls, 0) as [string, Extract<TileNode, { kind: 'split' }>, number];
     expect(heightPx).toBe(floor);
-    const { splitSpaces } = computeTileLayout(next, { width: WIDTH, height: heightPx }, { gapPx: GAP, minSizes: new Map(), barPx: bar, columnCollapseShrinks: true });
-    const { shareSpacePx, totalShare } = defined(splitSpaces.get(next), 'top-level column space');
-    expect(valueAt(next.sizes, 0) * shareSpacePx / totalShare).toBeCloseTo(comeBackPx);
+    expect(reopenedPx(next, heightPx, 'a', bar)).toBeCloseTo(comeBackPx);
+
   });
 
   it('keeps a folded tile’s come-back size when a divider push adopts the floor height', () => {
     const bar = 30;
     const comeBackPx = 100;
     const stack: TileNode = {
-      kind: 'split', dir: 'column', sizes: [comeBackPx, 100, 100], children: [{ kind: 'tile', id: 'a', collapsed: { edge: 'top' } }, t('b'), t('c')],
+      kind: 'split', dir: 'column', sizes: [comeBackPx, 100, 100], children: [{ kind: 'tile', id: 'a', collapsed: { edge: 'top', comeBackPx } }, t('b'), t('c')],
     };
     const onLayoutChange = vi.fn<(next: TileNode | undefined, heightPx?: number) => void>();
     const { getAllByRole } = render(() => (
@@ -374,9 +402,8 @@ describe('TilingWorkspace', () => {
     const dividers = getAllByRole('separator').filter((el) => el.getAttribute('aria-orientation') === 'horizontal' && !el.getAttribute('aria-label')?.includes('bottom'));
     fireEvent.keyDown(dividers[dividers.length - 1]!, { key: 'ArrowDown' });
     const [next, heightPx] = valueAt(onLayoutChange.mock.calls, 0) as [Extract<TileNode, { kind: 'split' }>, number];
-    const { splitSpaces } = computeTileLayout(next, { width: WIDTH, height: heightPx }, { gapPx: GAP, minSizes: new Map(), barPx: bar, columnCollapseShrinks: true });
-    const { shareSpacePx, totalShare } = defined(splitSpaces.get(next), 'top-level column space');
-    expect(valueAt(next.sizes, 0) * shareSpacePx / totalShare).toBeCloseTo(comeBackPx);
+    expect(reopenedPx(next, heightPx, 'a', bar)).toBeCloseTo(comeBackPx);
+
   });
 
   it('leaves folded shares alone when an edit keeps the height automatic', () => {

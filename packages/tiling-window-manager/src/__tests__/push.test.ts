@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { computeTileLayout, type TileLayoutOptions, type TileSize } from '../layout.js';
-import { canPushCollapse, equalisedPush, keepComeBacks, pushEditStart, pushedCollapse, pushedLayout, type PushedLayout, type PushTarget } from '../push.js';
+import { canPushCollapse, equalisedPush, pushEditStart, pushedCollapse, pushedLayout, type PushedLayout, type PushTarget } from '../push.js';
 import { setSlotCollapsed } from '../tileCollapse.js';
 import { removeTile } from '../tileEdits.js';
 import { normalize } from '../tileRepair.js';
@@ -282,42 +282,33 @@ describe('pushedCollapse', () => {
   });
 });
 
-describe('keepComeBacks', () => {
-  const fold = (id: string): TileNode => ({ kind: 'tile', id, collapsed: { edge: 'top' } });
-  /** Come-back pixels of each top-level fold at `height`; open slots read undefined. */
-  function comeBacks(root: TileSplit, height: number) {
-    const space = defined(computeTileLayout(root, { width: WIDTH, height }, collapseOptions).splitSpaces.get(root), 'column space');
-    return root.children.map((child, i) => (child.kind !== 'split' && child.collapsed ? root.sizes[i]! * space.shareSpacePx / space.totalShare : undefined));
-  }
-  // Two bars, two gaps and 100px of open share: one pixel per share, then a 70px taller floor stretches the open share.
-  const content = 2 * BAR + 2 * GAP + 100;
-  const stretched = content + 70;
-  const keep = (prev: TileSplit, next: TileSplit, prevHeight = content) =>
-    keepComeBacks(prev, { width: WIDTH, height: prevHeight }, next, { width: WIDTH, height: stretched }, collapseOptions) as TileSplit;
+describe('a top-level fold’s come-back size', () => {
+  const fold = (id: string, comeBackPx: number): TileNode => ({ kind: 'tile', id, collapsed: { edge: 'top', comeBackPx } });
+  // One bar, one gap and 100px of open share, then 70px more from a floor an edit adopted.
+  const stretched = BAR + GAP + 100 + 70;
 
-  it('keeps come-backs with their places across a swap of two folds', () => {
-    const prev = col([100, 200, 100], fold('a'), fold('b'), t('c'));
-    const swapped = col([100, 200, 100], fold('b'), fold('a'), t('c'));
-    const kept = comeBacks(keep(prev, swapped), stretched);
-    expect(kept[0]).toBeCloseTo(100, PX_DIGITS);
-    expect(kept[1]).toBeCloseTo(200, PX_DIGITS);
+  it('is recorded in pixels when the slot folds', () => {
+    const closed = pushedCollapse(col([100, 200], t('a'), t('b')), { width: WIDTH, height: 300 + GAP }, 'a', 'top', collapseOptions);
+    expect((closed.root as TileSplit).children[0]).toEqual({ kind: 'tile', id: 'a', collapsed: { edge: 'top', comeBackPx: 100 } });
   });
 
-  it('keeps a folded tab group’s come-back when its active tab is removed', () => {
-    const prev = col([100, 100], { kind: 'tabs', active: 0, collapsed: { edge: 'top' }, children: [{ kind: 'tile', id: 'a' }, { kind: 'tile', id: 'b' }] }, t('c'));
-    const next = removeTile(prev, 'a') as TileSplit;
-    expect(comeBacks(keep(prev, next, BAR + GAP + 100), stretched)[0]).toBeCloseTo(100, PX_DIGITS);
+  it('survives normalize, which rescales shares', () => {
+    const root = col([100, 200], fold('a', 100), t('b'));
+    expect((normalize(root) as TileSplit).children[0]).toEqual(fold('a', 100));
   });
 
-  it('follows a fold to its new place when an edit shifts the column', () => {
-    const prev = col([100, 100, 100], t('x'), fold('a'), t('c'));
-    const next = col([100, 100], fold('a'), t('c'));
-    expect(comeBacks(keep(prev, next, BAR + 2 * GAP + 200), stretched)[0]).toBeCloseTo(100, PX_DIGITS);
+  it('reopens at its pixels whatever the content height or its share', () => {
+    const root = col([7, 100], fold('a', 100), t('b'));
+    const result = pushedCollapse(root, { width: WIDTH, height: stretched }, 'a', null, collapseOptions);
+    expect(result.heightPx).toBe(stretched + 100 - BAR);
+    expect(rectsAt(result.root, result.heightPx, collapseOptions).a?.height).toBeCloseTo(100, PX_DIGITS);
   });
 
-  it('leaves a fold with no previous pixels alone instead of zeroing its share', () => {
-    const prev = col([100, 100], fold('a'), t('b'));
-    const next = col([100, 100, 50], fold('a'), t('b'), t('n'));
-    expect(keep(prev, next, BAR + GAP)).toBe(next);
+  it('keeps every share positive when a reopen starts with no open pixels', () => {
+    const root = col([50, 40, 100], fold('a', 50), fold('b', 40), t('c'));
+    const result = pushedCollapse(root, { width: WIDTH, height: 2 * BAR + 2 * GAP }, 'a', null, { ...collapseOptions, ...options({ a: 50 }), barPx: BAR, columnCollapseShrinks: true });
+    const { sizes } = result.root as TileSplit;
+    expect(sizes.every((share) => share > 0)).toBe(true);
+    expect(sizes[1]).toBe(40);
   });
 });

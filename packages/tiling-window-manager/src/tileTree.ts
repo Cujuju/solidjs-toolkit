@@ -13,7 +13,11 @@ export type InsertionShares = readonly [target: number, inserted: number];
 
 /** The edge a collapsed slot folds toward; its space goes to the open neighbour on the other side. */
 export type CollapseEdge = DockSide;
-export interface TileCollapse { edge: CollapseEdge }
+export interface TileCollapse {
+  edge: CollapseEdge;
+  /** Push mode's top-level column: the height reopening gives the slot. Without it, the slot's share at the open tiles' scale. */
+  comeBackPx?: number;
+}
 /** Collapse state lives on slots: a tile in a split, or a tab group. Tabs inside a group carry none. */
 interface SlotState {
   collapsed?: TileCollapse;

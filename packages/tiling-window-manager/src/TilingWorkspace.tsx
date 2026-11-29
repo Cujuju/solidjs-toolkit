@@ -5,7 +5,7 @@ import { DockZoneGuides } from './DockZoneGuides.js';
 import { computeTileLayout, minimumSize, slotRects, type LayoutRect, type LayoutSlot, type TileLayoutOptions, type TileSize } from './layout.js';
 import { PlacementLayer, type Placing } from './PlacementLayer.js';
 import { planMove, planTabMerge, type PlacementMode } from './plan.js';
-import { canPushCollapse, keepComeBacks, PUSH_MIN_TILE_PX, pushEditStart, pushedCollapse } from './push.js';
+import { canPushCollapse, PUSH_MIN_TILE_PX, pushEditStart, pushedCollapse } from './push.js';
 import { ResizeLayer, type ResizeDraft } from './ResizeLayer.js';
 import { createTrailingSpace } from './trailingSpace.js';
 import type { AlignLayout } from './resizeGuides.js';
@@ -146,60 +146,44 @@ export function TilingWorkspace(props: TilingWorkspaceProps) {
   const contentHeightOf = (root: TileNode | undefined) => Math.max(props.heightPx ?? layoutSize().height, minHeightOf(root));
   const contentHeight = () => contentHeightOf(props.layout);
   /**
-   * Push mode: the height an edited tree `next` renders at, once the owner sets `heightPx` or the edit grows the content.
-   * Unset, the height stays the owner's layout's. Below the floor it adopts the rendered height.
+   * Push mode: the height an edited tree `next` renders at; `startPx` is the content height after the edit's start reopened folds.
+   * An automatic height stays automatic unless the edit grows the content. Below the floor it adopts the rendered height.
    */
-  const editHeight = (next: TileNode | undefined, grownPx?: number) => {
-    const content = grownPx ?? (props.heightPx === undefined ? undefined : contentHeight());
-    return pushes() && content !== undefined ? Math.max(content, minHeightOf(next), props.minHeightPx ?? 0) : undefined;
+  const editHeight = (next: TileNode | undefined, startPx?: number) => {
+    if (!pushes()) return undefined;
+    const now = contentHeight();
+    const needed = Math.max(startPx ?? now, minHeightOf(next));
+    return props.heightPx === undefined && needed <= now ? undefined : Math.max(needed, props.minHeightPx ?? 0);
   };
-  /**
-   * Push mode: `next` at a reported `heightPx`, with top-level folds the edit leaves alone keeping their come-back pixels.
-   * An automatic height keeps share semantics: folds scale with the host, as open tiles do.
-   */
-  const keepFolds = (next: TileNode | undefined, heightPx: number | undefined) => {
-    if (!pushes() || !next || !props.layout || heightPx === undefined) return next;
-    const width = layoutSize().width;
-    return keepComeBacks(props.layout, { width, height: contentHeight() }, next, { width, height: heightPx }, baseOptions());
-  };
-  /** An edit's tree and reported height. */
-  const settle = (next: TileNode | undefined, grownPx?: number) => {
-    const heightPx = editHeight(next, grownPx);
-    return { next: keepFolds(next, heightPx), heightPx };
-  };
-  /** The tree an edit touching these tiles starts from, and the content height when reopening a target grew it. */
-  const editStart = (root: TileNode, movedId?: string, targetId?: string): { root: TileNode; grownPx?: number } => {
+  /** The tree an edit touching these tiles starts from, and the content height when reopening folds changed it. */
+  const editStart = (root: TileNode, movedId?: string, targetId?: string): { root: TileNode; startPx?: number } => {
     if (!pushes()) return { root };
     const content = contentHeight();
     const start = pushEditStart(root, { width: layoutSize().width, height: content }, baseOptions(), movedId, targetId);
-    return { root: start.root, grownPx: start.heightPx === content ? undefined : start.heightPx };
+    return { root: start.root, startPx: start.heightPx === content ? undefined : start.heightPx };
   };
   /** Moves, removals, tabs, placements and resizes that report no height (equalise, row dividers). */
-  const restructure = (next: TileNode | undefined, grownPx?: number) => {
-    if (next === props.layout) return;
-    const settled = settle(next, grownPx);
-    change(settled.next, settled.heightPx);
-  };
+  const restructure = (next: TileNode | undefined, startPx?: number) => { if (next !== props.layout) change(next, editHeight(next, startPx)); };
 
   /** The size an edit from `start` is planned at: the rendered size it will have. */
-  const editSize = (start: { root: TileNode; grownPx?: number }): TileSize =>
-    ({ width: layoutSize().width, height: editHeight(start.root, start.grownPx) ?? contentHeightOf(start.root) });
+  const editSize = (start: { root: TileNode; startPx?: number }): TileSize =>
+    ({ width: layoutSize().width, height: editHeight(start.root, start.startPx) ?? contentHeightOf(start.root) });
 
   const planFor = (movedId: string, targetId: string, zone: DropZone) => {
     if (!props.layout) return null;
     // A centre drop swaps tiles; the slots keep their fold flags, so nothing opens.
-    const start = zone === 'center' ? { root: props.layout, grownPx: undefined } : editStart(props.layout, movedId, targetId);
+    const start = zone === 'center' ? { root: props.layout, startPx: undefined } : editStart(props.layout, movedId, targetId);
     const plan = planMove(start.root, movedId, targetId, zone, editSize(start), baseOptions(), !!props.growHeight);
-    return plan && { next: plan.next, grownPx: start.grownPx };
+    return plan && { next: plan.next, startPx: start.startPx };
   };
   const planTab = (movedId: string, targetId: string) => {
     if (!props.layout) return null;
     const start = editStart(props.layout, movedId, targetId);
     const next = planTabMerge(start.root, movedId, targetId, editSize(start), baseOptions(), !!props.growHeight);
-    return next && { next, grownPx: start.grownPx };
+    return next && { next, startPx: start.startPx };
   };
-  const mergeTab = (movedId: string, targetId: string) => { const plan = planTab(movedId, targetId); if (plan) restructure(plan.next, plan.grownPx); };
-  const drop = (movedId: string, targetId: string, zone: DropZone) => { const plan = planFor(movedId, targetId, zone); if (plan) restructure(plan.next, plan.grownPx); };
+  const mergeTab = (movedId: string, targetId: string) => { const plan = planTab(movedId, targetId); if (plan) restructure(plan.next, plan.startPx); };
+  const drop = (movedId: string, targetId: string, zone: DropZone) => { const plan = planFor(movedId, targetId, zone); if (plan) restructure(plan.next, plan.startPx); };
   const dockGesture = createDockGesture({
     container: () => container,
     targets,
@@ -231,11 +215,7 @@ export function TilingWorkspace(props: TilingWorkspaceProps) {
   createEffect(on(overlayOpen, (open, before) => { if (before !== undefined || open) props.onOverlayChange?.(open); }));
   onCleanup(() => { if (untrack(overlayOpen)) props.onOverlayChange?.(false); });
 
-  const place = (id: string, next: TileNode, grownPx?: number) => {
-    if (!props.onPlace) return restructure(next, grownPx);
-    const settled = settle(next, grownPx);
-    props.onPlace(id, settled.next ?? next, settled.heightPx);
-  };
+  const place = (id: string, next: TileNode, startPx?: number) => (props.onPlace ? props.onPlace(id, next, editHeight(next, startPx)) : restructure(next, startPx));
   // An empty workspace has one place for the tile, so it skips the placement layer.
   createEffect(() => {
     const pending = props.placing;
@@ -311,7 +291,7 @@ export function TilingWorkspace(props: TilingWorkspaceProps) {
             remove: () => {
         if (!props.layout) return;
         const start = editStart(props.layout, id);
-        restructure(removeTile(start.root, id), start.grownPx);
+        restructure(removeTile(start.root, id), start.startPx);
       },
             dragging: () => dockGesture.dragging() === id,
             visible,
@@ -327,7 +307,7 @@ export function TilingWorkspace(props: TilingWorkspaceProps) {
           );
         }}
       </For>
-      <ResizeLayer root={props.layout} layout={layout()} size={layoutSize()} draft={draft()} setDraft={endDraft} onChange={(next, heightPx) => (heightPx === undefined ? restructure(next) : change(keepFolds(next, heightPx), heightPx))}
+      <ResizeLayer root={props.layout} layout={layout()} size={layoutSize()} draft={draft()} setDraft={endDraft} onChange={(next, heightPx) => (heightPx === undefined ? restructure(next) : change(next, heightPx))}
         pushHeightPx={pushes() && props.layout ? layoutSize().height : undefined} pushFloorPx={props.minHeightPx}
         optionsFor={(root) => optionsFor(tileIds(root))} readout={!!props.readout} onPointerDrag={setResizing}
         onReadoutChange={setReadoutActive}
@@ -371,7 +351,7 @@ export function TilingWorkspace(props: TilingWorkspaceProps) {
             tileLabel={(id) => (typeof props.keyboardPlacement === 'object' ? props.keyboardPlacement.label?.(id) : undefined) ?? id}
             onPlace={(targetId, zone, shares) => {
               const start = editStart(props.layout!, undefined, targetId);
-              place(placing().id, insertTile(start.root, placing().id, targetId, zone, shares), start.grownPx);
+              place(placing().id, insertTile(start.root, placing().id, targetId, zone, shares), start.startPx);
             }}
             onCancel={() => props.onPlacingCancel?.()}
           />

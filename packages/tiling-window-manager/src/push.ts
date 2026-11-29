@@ -22,20 +22,30 @@ type Options = Pick<TileLayoutOptions, 'gapPx' | 'minSizes'>;
 /** Each column child's own pixels: open heights without held strips, collapsed come-back sizes. */
 type Heights = Map<TileSplit, number[]>;
 
-function columnHeights(layout: TileLayout): Heights {
+/** Push edits store pixel heights as shares, so with no open pixels to measure, a share reads as this many pixels. */
+const STORED_PX_PER_SHARE = 1;
+
+/** Column heights of `root`'s layout. A top-level fold's `comeBackPx` is its height, so no content height or share edit rescales it. */
+function columnHeights(layout: TileLayout, root: TileNode): Heights {
   const heights: Heights = new Map();
   for (const [split, { shareSpacePx, totalShare }] of layout.splitSpaces) {
     if (split.dir !== 'column') continue;
     // Handle shares already reverse holder transfers and match clamped pixels. Without a handle, stored shares are exact.
     const shares = layout.handles.find((handle) => handle.split === split)?.sizes ?? split.sizes;
-    heights.set(split, shares.map((share) => share * shareSpacePx / totalShare));
+    // With no open pixels, shares stay positive pixels instead of zeros.
+    const pxPerShare = shareSpacePx > 0 && totalShare > 0 ? shareSpacePx / totalShare : STORED_PX_PER_SHARE;
+    heights.set(split, shares.map((share, i) => {
+      const child = valueAt(split.children, i);
+      const comeBackPx = split === root && child.kind !== 'split' ? child.collapsed?.comeBackPx : undefined;
+      return comeBackPx ?? share * pxPerShare;
+    }));
   }
   return heights;
 }
 
 export function equalisedPush(root: TileNode, layout: TileLayout, handle: LayoutHandle): TileNode {
   const { split, path, a, b, minimums } = handle;
-  const sizes = columnHeights(layout).get(split);
+  const sizes = columnHeights(layout, root).get(split);
   if (!sizes) throw new Error('Push divider has no column heights');
   const total = valueAt(sizes, a) + valueAt(sizes, b);
   const first = Math.max(valueAt(minimums, a), Math.min(total / EVEN_SPLIT_PARTS, total - valueAt(minimums, b)));
@@ -105,7 +115,7 @@ function withFloor(root: TileNode, heightPx: number, floorPx: number, heights: H
 export function pushedLayout(
   root: TileNode, layout: TileLayout, heightPx: number, target: PushTarget, deltaPx: number, options: Options, floorPx = 0,
 ): PushedLayout {
-  const heights = columnHeights(layout);
+  const heights = columnHeights(layout, root);
   /** How far the workspace can shrink before the floor gives the rest back to the bottom tiles. */
   const headroom = Math.max(0, heightPx - floorPx);
   if (target === 'bottom') {
@@ -174,47 +184,6 @@ export function pushEditStart(root: TileNode, size: TileSize, options: TileLayou
   return start;
 }
 
-/** A top-level column's folded slots: come-back pixels by index (what reopening gives them), and the index holding each folded tab. */
-interface Folds { comeBackPx: (number | undefined)[]; slotOf: Map<string, number> }
-
-function folds(root: TileSplit, size: TileSize, options: TileLayoutOptions): Folds {
-  const heights = columnHeights(computeTileLayout(root, size, { ...options, columnCollapseShrinks: true })).get(root);
-  const slotOf = new Map<string, number>();
-  const comeBackPx = root.children.map((child, i) => {
-    if (child.kind === 'split' || !child.collapsed || !heights) return undefined;
-    for (const id of slotIds(child)) slotOf.set(id, i);
-    return valueAt(heights, i);
-  });
-  return { comeBackPx, slotOf };
-}
-
-/**
- * `next` with each top-level fold continued from `prev` coming back at its `prev` pixels, so an edit never rescales an untouched fold.
- * Folded shares sit outside the open total, so the rescale is exact.
- */
-export function keepComeBacks(prev: TileNode, prevSize: TileSize, next: TileNode, nextSize: TileSize, options: TileLayoutOptions): TileNode {
-  if (prev.kind !== 'split' || prev.dir !== 'column' || next.kind !== 'split' || next.dir !== 'column') return next;
-  const before = folds(prev, prevSize, options);
-  if (!before.slotOf.size) return next;
-  const now = folds(next, nextSize, options);
-  const samePlaces = prev.children.length === next.children.length;
-  // A fold continues the one at its place with an untouched share (swaps keep places), else the one slot that held its tabs.
-  const source = (i: number, child: TileNode) => {
-    if (samePlaces && before.comeBackPx[i] !== undefined && prev.sizes[i] === next.sizes[i]) return i;
-    if (child.kind === 'split') return undefined;
-    const held = new Set(slotIds(child).flatMap((id) => { const j = before.slotOf.get(id); return j === undefined ? [] : [j]; }));
-    return held.size === 1 ? [...held][0] : undefined;
-  };
-  const sizes = next.sizes.map((share, i) => {
-    const is = now.comeBackPx[i];
-    const from = is === undefined ? undefined : source(i, valueAt(next.children, i));
-    const was = from === undefined ? undefined : before.comeBackPx[from];
-    // Without positive pixels on both sides there is no scale to keep, and a zero share is invalid.
-    return was !== undefined && is !== undefined && was > 0 && is > 0 ? share * was / is : share;
-  });
-  return sizes.every((share, i) => share === next.sizes[i]) ? next : { ...next, sizes };
-}
-
 /** Toggles a slot, changing the content height only for the top-level column. */
 export function pushedCollapse(
   root: TileNode, size: TileSize, id: string, edge: CollapseEdge | null, options: TileLayoutOptions,
@@ -226,17 +195,17 @@ export function pushedCollapse(
     return { root: next, heightPx: size.height };
   }
   const layout = computeTileLayout(root, size, { ...options, columnCollapseShrinks: true });
-  const heights = columnHeights(layout);
+  const heights = columnHeights(layout, root);
   const column = heights.get(location.parent)!;
   // A swap can move a taller tile into a folded slot, so a reopen gets at least the slot's minimum.
   if (edge === null) column[location.index] = Math.max(valueAt(column, location.index), minimumSize(nodeAt(next, location.path)!, options).height);
   const h = valueAt(column, location.index);
-  // Open tiles left with no height would get zero shares, which a reopen cannot convert back to pixels.
-  const collapsed = collapsedIndices(location.parent);
-  const restPx = column.reduce((sum, px, i) => (i === location.index || collapsed.has(i) ? sum : sum + px), 0);
-  if (edge !== null && restPx <= 0) return { root, heightPx: size.height };
+  // Folding needs open pixels to measure the come-back size and leave its siblings.
+  if (edge !== null && !((layout.splitSpaces.get(location.parent)?.shareSpacePx ?? 0) > 0)) return { root, heightPx: size.height };
   const bar = options.barPx ?? DEFAULT_COLLAPSED_PX;
   const delta = edge === null ? h - bar : bar - h;
-  const pushed = pushPath(root, location.path, delta, heights, nodeAt(next, location.path));
+  const toggled = nodeAt(next, location.path);
+  const replacement = edge !== null && toggled && toggled.kind !== 'split' ? { ...toggled, collapsed: { edge, comeBackPx: h } } : toggled;
+  const pushed = pushPath(root, location.path, delta, heights, replacement);
   return { root: pushed, heightPx: size.height + delta };
 }
