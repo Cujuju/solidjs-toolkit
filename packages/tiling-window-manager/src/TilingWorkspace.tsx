@@ -13,8 +13,8 @@ import {
   canCollapse, canCollapseAlone, canExpandAlone, collapseSlotAlone, expandSlotAlone, setSlotCollapsed, type CollapsePermission,
 } from './tileCollapse.js';
 import type { CollapseControls, TabGroup, TileContext } from './tileContext.js';
-import { addToTabs, insertTile, moveTab, removeTile, setActiveTab, swapTiles } from './tileEdits.js';
-import { findSlot, slotIds, slotKey, tileIds, type DropZone, type TileNode } from './tileTree.js';
+import { insertTile, moveTab, removeTile, setActiveTab } from './tileEdits.js';
+import { findSlot, slotIds, tileIds, type DropZone, type TileNode } from './tileTree.js';
 
 export type { CollapseControls, TabGroup, TileContext } from './tileContext.js';
 
@@ -174,12 +174,17 @@ export function TilingWorkspace(props: TilingWorkspaceProps) {
     return next && { next, grownPx: start.grownPx };
   };
   const mergeTab = (movedId: string, targetId: string) => { const plan = planTab(movedId, targetId); if (plan) restructure(plan.next, plan.grownPx); };
+  const drop = (movedId: string, targetId: string, zone: DropZone) => { const plan = planFor(movedId, targetId, zone); if (plan) restructure(plan.next, plan.grownPx); };
   const dockGesture = createDockGesture({
     container: () => container,
     targets,
     exclude: (movedId) => (findSlot(props.layout, movedId)?.slot.kind === 'tile' ? movedId : undefined),
-    canDrop: (movedId, targetId, zone, tab) => (tab ? planTab(movedId, targetId) : planFor(movedId, targetId, zone)) !== null,
-    onDrop: (movedId, targetId, zone) => { const plan = planFor(movedId, targetId, zone); if (plan) restructure(plan.next, plan.grownPx); },
+    canDrop: (movedId, targetId, zone, tab) => {
+      if (tab) return planTab(movedId, targetId) !== null;
+      // With tabs on, the centre opens the Swap / Tab menu, which needs one choice that fits.
+      return planFor(movedId, targetId, zone) !== null || (zone === 'center' && !!props.tabs && planTab(movedId, targetId) !== null);
+    },
+    onDrop: drop,
     tabTarget: () => (typeof props.tabs === 'object' && props.tabs.target) || DEFAULT_TAB_TARGET,
     // Getters: the gesture reads whether each hook is set at press time. Without tabs the tab hooks
     // are unset, so a centre drop falls through to a swap instead of an ignored menu request.
@@ -306,15 +311,14 @@ export function TilingWorkspace(props: TilingWorkspaceProps) {
         )}
       </Show>
       <Show when={centerDrop()} keyed>
-        {(drop) => {
+        {(menu) => {
           const close = () => setCenterDrop(null);
-          const apply = (edit: (root: TileNode) => TileNode) => { const root = props.layout; close(); if (root) restructure(edit(root)); };
-          // Swap trades places with what the target slot shows: its active tab.
-          const shown = (root: TileNode) => { const slot = findSlot(root, drop.targetId)?.slot; return slot ? slotKey(slot) : drop.targetId; };
+          // Each choice is planned like a direct drop; one that does not fit is disabled.
           return (
-            <DockMenu x={drop.x} y={drop.y} onClose={close}
-              onSwap={() => apply((root) => swapTiles(root, drop.movedId, shown(root)))}
-              onTab={() => { close(); mergeTab(drop.movedId, drop.targetId); }} />
+            <DockMenu x={menu.x} y={menu.y} onClose={close}
+              canSwap={planFor(menu.movedId, menu.targetId, 'center') !== null} canTab={planTab(menu.movedId, menu.targetId) !== null}
+              onSwap={() => { close(); drop(menu.movedId, menu.targetId, 'center'); }}
+              onTab={() => { close(); mergeTab(menu.movedId, menu.targetId); }} />
           );
         }}
       </Show>
