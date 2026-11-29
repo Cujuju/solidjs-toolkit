@@ -8,6 +8,8 @@ export function PillTogglePage(): JSX.Element {
   const [c, setC] = createSignal(false);
   const [d, setD] = createSignal(true);
   const [e, setE] = createSignal(false);
+  const [eye, setEye] = createSignal(true);
+  const [rowClicks, setRowClicks] = createSignal(0);
 
   return (
     <>
@@ -105,6 +107,30 @@ const [on, setOn] = createSignal(false);
             style={{ 'margin-left': '8px' }}
             dataAttr={{ 'data-testid': 'wifi' }}
           />
+        </Card>
+      </div>
+
+      <h2>Eye appearance</h2>
+      <Code cap="visibility switch">{`
+<PillToggle appearance="eye" enabled={visible()} onToggle={flip} size="xs" ariaLabel="Grid layer" />
+`}</Code>
+      <div class="row">
+        <Card cap="xs / sm / md / lg">
+          <PillToggle appearance="eye" enabled={eye()} onToggle={() => setEye((v) => !v)} size="xs" ariaLabel="eye xs" />
+          <PillToggle appearance="eye" enabled={eye()} onToggle={() => setEye((v) => !v)} size="sm" ariaLabel="eye sm" />
+          <PillToggle appearance="eye" enabled={eye()} onToggle={() => setEye((v) => !v)} size="md" ariaLabel="eye md" />
+          <PillToggle appearance="eye" enabled={eye()} onToggle={() => setEye((v) => !v)} size="lg" ariaLabel="eye lg" />
+        </Card>
+        <Card cap="dimmed while on, red while off (tokens)">
+          <span style={{ '--tp-eye-on-opacity': '0.4', '--tp-eye-off-color': 'var(--red)' }}>
+            <PillToggle appearance="eye" enabled={eye()} onToggle={() => setEye((v) => !v)} ariaLabel="eye themed" />
+          </span>
+        </Card>
+        <Card cap="inside a clickable row: the row never sees the click">
+          <div style={{ cursor: 'pointer' }} onClick={() => setRowClicks((n) => n + 1)}>
+            <PillToggle appearance="eye" enabled={eye()} onToggle={() => setEye((v) => !v)} ariaLabel="eye row" />
+          </div>
+          <span class="readout">row clicks <b>{rowClicks()}</b></span>
         </Card>
       </div>
     </>

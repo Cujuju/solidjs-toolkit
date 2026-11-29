@@ -20,6 +20,14 @@
     /* --tp-focus-ring / --tp-focus-ring-color defaults: var() fallbacks in the
        :focus-visible rule, so offColor and element-level overrides apply. */
     --tp-focus-ring-offset: -1px;
+    /* Eye appearance. currentColor resolves at the glyph, so the eye takes the host's text colour. */
+    --tp-eye-on-color: currentColor;
+    --tp-eye-off-color: currentColor;
+    --tp-eye-on-opacity: 1;
+    --tp-eye-off-opacity: 1;
+    /* Outset: an inset ring would cross the glyph. */
+    --tp-eye-focus-ring-offset: 1px;
+    --tp-eye-focus-ring-radius: 4px;
   }
 }
 
@@ -122,7 +130,37 @@
   animation: ctp-spin 700ms linear infinite;
 }
 
+/* Eye appearance: a bare glyph, no track. The doubled attribute outranks [aria-checked="true"]. */
+.ctp-root[data-appearance="eye"],
+.ctp-root[data-appearance="eye"][aria-checked="true"] {
+  background: transparent;
+  color: inherit;
+  justify-content: center;
+}
+
+.ctp-root[data-appearance="eye"]:focus-visible {
+  outline-offset: var(--tp-eye-focus-ring-offset);
+  border-radius: var(--tp-eye-focus-ring-radius);
+}
+
+/* Both glyphs stack; only the active one shows, so the swap cross-fades. */
+.ctp-eye {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  transition: opacity var(--tp-transition, 150ms linear);
+  pointer-events: none;
+}
+
+.ctp-eye-on { color: var(--tp-eye-on-color); }
+.ctp-eye-off { color: var(--tp-eye-off-color); }
+.ctp-eye-on[data-active="true"] { opacity: var(--tp-eye-on-opacity); }
+.ctp-eye-off[data-active="true"] { opacity: var(--tp-eye-off-opacity); }
+
 @media (prefers-reduced-motion: reduce) {
-  .ctp-root, .ctp-dot { transition: none !important; }
+  .ctp-root, .ctp-dot, .ctp-eye { transition: none !important; }
   .ctp-spinner { animation: none !important; }
 }

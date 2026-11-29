@@ -1,5 +1,6 @@
 import { children, type JSX, Show } from 'solid-js';
 import { centerOffset, DOT_INSET_PX, dotTranslate } from './_internal/dotPosition.js';
+import { EyeGlyphs } from './_internal/eyeGlyphs.js';
 
 /** Larger than any pill: corners clamp to half the rendered height, whatever unit set it.
  *  `calc(height / 2)` fails for `%`, which resolves against the box's own size. */
@@ -10,9 +11,15 @@ export interface PillToggleProps {
   onToggle: () => void;
 
   /**
+   * `'pill'`: track and sliding dot. `'eye'`: an eye, slashed when off, with the same switch
+   * behaviour; it ignores track, dot, icon, colour, press and indeterminate props.
+   */
+  appearance?: 'pill' | 'eye';
+
+  /**
    * Renders a "mixed" state — centered dot, dimmed fill — and emits `role="checkbox"` with
    * `aria-checked="mixed"` (a switch cannot be mixed).
-   * For bulk toggles over a heterogeneous group. Loading takes precedence. Default false.
+   * For bulk toggles over a mixed group. Loading takes precedence.
    */
   indeterminate?: boolean;
 
@@ -58,6 +65,9 @@ const SIZE_PRESETS: Record<'xs' | 'sm' | 'md' | 'lg', { w: number; h: number }> 
   lg: { w: 40, h: 22 },
 };
 
+// Eye appearance: square box and glyph edge per size preset.
+const EYE_SIZE_PX: Record<'xs' | 'sm' | 'md' | 'lg', number> = { xs: 16, sm: 20, md: 24, lg: 32 };
+
 // Animation preset defaults: [transitionMs, easing]
 const ANIMATION_PRESETS: Record<'linear' | 'ease' | 'bounce' | 'none', { ms: number; easing: string }> = {
   linear: { ms: 150, easing: 'linear' },
@@ -75,6 +85,10 @@ export function PillToggle(props: PillToggleProps): JSX.Element {
   // Read once: each read of a JSX prop builds a new tree.
   const stateIcon = children(() => (props.loading ? undefined : props.enabled ? props.onIcon : props.offIcon));
   const preset = (): { w: number; h: number } => SIZE_PRESETS[props.size ?? 'md'];
+  const isEye = (): boolean => props.appearance === 'eye';
+  const eyePx = (): number => EYE_SIZE_PX[props.size ?? 'md'];
+  // A switch cannot be mixed, and the eye has no mixed glyph.
+  const mixed = (): boolean => (props.indeterminate ?? false) && !isEye();
 
   const width = (): string => toCssSize(props.width) ?? `${preset().w}px`;
   const height = (): string => toCssSize(props.height) ?? `${preset().h}px`;
@@ -149,6 +163,14 @@ export function PillToggle(props: PillToggleProps): JSX.Element {
   };
 
   const rootStyle = (): JSX.CSSProperties => {
+    if (isEye()) {
+      return {
+        width: `${eyePx()}px`,
+        height: `${eyePx()}px`,
+        '--tp-transition': `${anim().ms}ms ${anim().easing}`,
+        ...(props.style ?? {}),
+      };
+    }
     const s: JSX.CSSProperties = {
       width: width(),
       height: height(),
@@ -178,10 +200,11 @@ export function PillToggle(props: PillToggleProps): JSX.Element {
     <button
       type="button"
       // `switch` is binary (WAI-ARIA 1.2); only `checkbox` can expose `aria-checked="mixed"`.
-      role={props.indeterminate ? 'checkbox' : 'switch'}
+      role={mixed() ? 'checkbox' : 'switch'}
       class={`ctp-root ${props.class ?? ''}`.trim()}
       style={rootStyle()}
-      aria-checked={props.indeterminate ? 'mixed' : props.enabled}
+      data-appearance={isEye() ? 'eye' : 'pill'}
+      aria-checked={mixed() ? 'mixed' : props.enabled}
       aria-disabled={props.disabled ? true : undefined}
       aria-readonly={props.readOnly ? true : undefined}
       aria-busy={props.loading ? true : undefined}
@@ -194,12 +217,14 @@ export function PillToggle(props: PillToggleProps): JSX.Element {
       onKeyDown={handleKey}
       {...(props.dataAttr ?? {})}
     >
-      <span class="ctp-dot" style={dotStyle()}>
-        <Show when={props.loading}>
-          <span class="ctp-spinner" aria-hidden="true" />
-        </Show>
-        <Show when={stateIcon()}>{stateIcon()}</Show>
-      </span>
+      <Show when={!isEye()} fallback={<EyeGlyphs size={eyePx()} enabled={props.enabled} />}>
+        <span class="ctp-dot" style={dotStyle()}>
+          <Show when={props.loading}>
+            <span class="ctp-spinner" aria-hidden="true" />
+          </Show>
+          <Show when={stateIcon()}>{stateIcon()}</Show>
+        </span>
+      </Show>
     </button>
   );
 }
