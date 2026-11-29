@@ -133,9 +133,9 @@ describe('TilingWorkspace', () => {
     fireEvent.dblClick(getByLabelText('Resize tiles (double-click to equalise)'));
     const [next, heightPx] = valueAt(onLayoutChange.mock.calls, 0);
     expect(heightPx).toBe(floor);
-    // Open tiles split the rendered space evenly; a's come-back size scales with the open tiles' stretch.
+    // Open tiles split the rendered space evenly at 1px per share; a keeps its 100px come-back size.
     const openPx = floor - bar - 2 * GAP;
-    expect(next).toMatchObject({ sizes: [100 * openPx / 200, openPx / 2, openPx / 2] });
+    expect(next).toMatchObject({ sizes: [100, openPx / 2, openPx / 2] });
   });
 
   it('reports nothing for a row-divider step that changes nothing while the content is below the floor', () => {
@@ -295,9 +295,9 @@ describe('TilingWorkspace', () => {
     });
   });
 
-  it('reports the rendered height with a tab merge when the owner leaves heightPx unset', () => {
+  it('leaves an unset height to the owner after a tab merge', () => {
     const tileMin = 100;
-    // Three 100px minimums and two gaps render 320px, above the 300px client height.
+    // Three 100px minimums and two gaps render 320px, above the 300px client height; the merged tree needs less.
     const rendered = 3 * tileMin + 2 * GAP;
     const stack: TileNode = { kind: 'split', dir: 'column', sizes: [1, 1, 1], children: [t('a'), t('b'), t('c')] };
     const onLayoutChange = vi.fn<(next: TileNode | undefined, heightPx?: number) => void>();
@@ -314,16 +314,16 @@ describe('TilingWorkspace', () => {
     fireEvent.click(getByRole('menuitem', { name: 'Tab' }));
     const [next, heightPx] = valueAt(onLayoutChange.mock.calls, 0);
     expect(next).toMatchObject({ children: [t('a'), { kind: 'tabs', children: [t('b'), t('c')] }] });
-    expect(heightPx).toBe(rendered);
+    expect(heightPx).toBeUndefined();
   });
 
-  it('reports the placed tree’s minimum height when a reflow placement raises it above the rendered height', () => {
+  it('reports the placed tree’s minimum height when a reflow placement raises it above the set height', () => {
     const tallMin = 250;
-    // n 250 + gap + a 100 needs 360px, above the 300px client height.
+    // n 250 + gap + a 100 needs 360px, above the 300px set height.
     const needed = tallMin + GAP + 100;
     const onPlace = vi.fn<(id: string, next: TileNode, heightPx?: number) => void>();
     const { getByLabelText } = render(() => (
-      <TilingWorkspace layout={t('a')} onLayoutChange={() => {}} gapPx={GAP} verticalResize="push" growHeight placement="reflow"
+      <TilingWorkspace layout={t('a')} onLayoutChange={() => {}} gapPx={GAP} verticalResize="push" heightPx={HEIGHT} growHeight placement="reflow"
         minSize={(id) => ({ width: MIN, height: id === 'n' ? tallMin : 100 })} placing={{ id: 'n', label: 'Chart' }} onPlace={onPlace} keyboardPlacement>
         {(tile) => <div>{tile.id}</div>}
       </TilingWorkspace>
@@ -332,6 +332,29 @@ describe('TilingWorkspace', () => {
     fireEvent.keyDown(target, { key: 'ArrowUp' });
     fireEvent.keyDown(target, { key: 'Enter' });
     expect(valueAt(onPlace.mock.calls, 0)[2]).toBe(needed);
+  });
+
+  it('keeps a folded tile’s come-back size when a placement adopts the floor height', () => {
+    const bar = 30;
+    const floor = 320;
+    const comeBackPx = 100;
+    // Content of 250px: a's bar, two gaps and 200px of open shares at 1px each, so a comes back at 100px.
+    const stack: TileNode = {
+      kind: 'split', dir: 'column', sizes: [comeBackPx, 100, 100], children: [{ kind: 'tile', id: 'a', collapsed: { edge: 'top' } }, t('b'), t('c')],
+    };
+    const onPlace = vi.fn<(id: string, next: TileNode, heightPx?: number) => void>();
+    const { getByRole } = render(() => (
+      <TilingWorkspace layout={stack} onLayoutChange={() => {}} gapPx={GAP} verticalResize="push" heightPx={bar + 200 + 2 * GAP}
+        minHeightPx={floor} minSize={() => ({ width: MIN, height: MIN })} collapse={{ barPx: bar }} placing={{ id: 'n', label: 'Chart' }} onPlace={onPlace}>
+        {(tile) => <div>{tile.id}</div>}
+      </TilingWorkspace>
+    ));
+    fireEvent.click(getByRole('dialog', { name: 'Place Chart' }), { clientX: 400, clientY: 100 });
+    const [, next, heightPx] = valueAt(onPlace.mock.calls, 0) as [string, Extract<TileNode, { kind: 'split' }>, number];
+    expect(heightPx).toBe(floor);
+    const { splitSpaces } = computeTileLayout(next, { width: WIDTH, height: heightPx }, { gapPx: GAP, minSizes: new Map(), barPx: bar, columnCollapseShrinks: true });
+    const { shareSpacePx, totalShare } = defined(splitSpaces.get(next), 'top-level column space');
+    expect(valueAt(next.sizes, 0) * shareSpacePx / totalShare).toBeCloseTo(comeBackPx);
   });
 
   it('opens the dock menu when a folded tile is dropped on the centre of another', () => {

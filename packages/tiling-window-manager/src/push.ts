@@ -2,7 +2,7 @@ import { computeTileLayout, DEFAULT_COLLAPSED_PX, minimumSize, type LayoutHandle
 import { RECT_TOLERANCE_PX } from './plan.js';
 import { canCollapse, collapsedIndices, setSlotCollapsed, type CollapsePermission } from './tileCollapse.js';
 import { removeTile, resizeSplit } from './tileEdits.js';
-import { EVEN_SPLIT_PARTS, findSlot, nodeAt, slotIds, type CollapseEdge, type TileNode, type TilePath, type TileSplit } from './tileTree.js';
+import { EVEN_SPLIT_PARTS, findSlot, nodeAt, slotIds, slotKey, type CollapseEdge, type TileNode, type TilePath, type TileSplit } from './tileTree.js';
 import { valueAt } from './valueAt.js';
 
 /** One arrow press moves a pushing divider this far. */
@@ -172,6 +172,34 @@ export function pushEditStart(root: TileNode, size: TileSize, options: TileLayou
     start = pushedCollapse(start.root, { width: size.width, height: start.heightPx }, id, null, options);
   }
   return start;
+}
+
+/** Folded top-level tiles' come-back pixels at this content size, by slot key: what reopening gives them. */
+function comeBackPx(root: TileNode, size: TileSize, options: TileLayoutOptions): Map<string, number> {
+  const comeBacks = new Map<string, number>();
+  if (root.kind !== 'split' || root.dir !== 'column') return comeBacks;
+  const heights = columnHeights(computeTileLayout(root, size, { ...options, columnCollapseShrinks: true })).get(root);
+  root.children.forEach((child, i) => { if (child.kind !== 'split' && child.collapsed && heights) comeBacks.set(slotKey(child), valueAt(heights, i)); });
+  return comeBacks;
+}
+
+/**
+ * `next` with each top-level fold shared with `prev` coming back at its `prev` pixels, so an edit never rescales an untouched fold.
+ * Folded shares sit outside the open total, so the rescale is exact.
+ */
+export function keepComeBacks(prev: TileNode, prevSize: TileSize, next: TileNode, nextSize: TileSize, options: TileLayoutOptions): TileNode {
+  const before = comeBackPx(prev, prevSize, options);
+  if (!before.size) return next;
+  const now = comeBackPx(next, nextSize, options);
+  if (next.kind !== 'split' || !now.size) return next;
+  const sizes = next.sizes.map((share, i) => {
+    const child = valueAt(next.children, i);
+    const key = child.kind === 'split' ? undefined : slotKey(child);
+    const was = key === undefined ? undefined : before.get(key);
+    const is = key === undefined ? undefined : now.get(key);
+    return was !== undefined && is !== undefined && is > 0 ? share * was / is : share;
+  });
+  return sizes.every((share, i) => share === next.sizes[i]) ? next : { ...next, sizes };
 }
 
 /** Toggles a slot, changing the content height only for the top-level column. */

@@ -5,7 +5,7 @@ import { DockZoneGuides } from './DockZoneGuides.js';
 import { computeTileLayout, minimumSize, slotRects, type LayoutRect, type LayoutSlot, type TileLayoutOptions, type TileSize } from './layout.js';
 import { PlacementLayer, type Placing } from './PlacementLayer.js';
 import { planMove, planTabMerge, type PlacementMode } from './plan.js';
-import { canPushCollapse, PUSH_MIN_TILE_PX, pushEditStart, pushedCollapse } from './push.js';
+import { canPushCollapse, keepComeBacks, PUSH_MIN_TILE_PX, pushEditStart, pushedCollapse } from './push.js';
 import { ResizeLayer, type ResizeDraft } from './ResizeLayer.js';
 import { createTrailingSpace } from './trailingSpace.js';
 import type { AlignLayout } from './resizeGuides.js';
@@ -142,11 +142,25 @@ export function TilingWorkspace(props: TilingWorkspaceProps) {
   const change = (next: TileNode | undefined, heightPx?: number) => {
     if (next !== props.layout || (heightPx !== undefined && heightPx !== props.heightPx)) props.onLayoutChange(next, heightPx);
   };
-  /** Push mode's content height: the owner's, else the measured one, never under the minimums. */
-  const contentHeight = () => Math.max(props.heightPx ?? layoutSize().height, minHeight());
-  /** Push mode: the height an edit renders at, reported even when the owner has not set `heightPx`. Below the floor it adopts the rendered height. */
-  const editHeight = (next: TileNode | undefined, grownPx?: number) =>
-    (pushes() ? Math.max(grownPx ?? contentHeight(), minHeightOf(next), props.minHeightPx ?? 0) : undefined);
+  /** Push mode's content height for a tree: the owner's, else the measured one, never under the tree's minimums. */
+  const contentHeightOf = (root: TileNode | undefined) => Math.max(props.heightPx ?? layoutSize().height, minHeightOf(root));
+  const contentHeight = () => contentHeightOf(props.layout);
+  /**
+   * Push mode: the height an edited tree `next` renders at, once the owner sets `heightPx` or the edit grows the content.
+   * Unset, the height stays the owner's layout's. Below the floor it adopts the rendered height.
+   */
+  const editHeight = (next: TileNode | undefined, grownPx?: number) => {
+    const content = grownPx ?? (props.heightPx === undefined ? undefined : contentHeight());
+    return pushes() && content !== undefined ? Math.max(content, minHeightOf(next), props.minHeightPx ?? 0) : undefined;
+  };
+  /** An edit's tree and reported height. Folded top-level tiles the edit leaves alone keep their come-back pixels. */
+  const settle = (next: TileNode | undefined, grownPx?: number) => {
+    const heightPx = editHeight(next, grownPx);
+    if (!pushes() || !next || !props.layout) return { next, heightPx };
+    const width = layoutSize().width;
+    const kept = keepComeBacks(props.layout, { width, height: contentHeight() }, next, { width, height: heightPx ?? contentHeightOf(next) }, baseOptions());
+    return { next: kept, heightPx };
+  };
   /** The tree an edit touching these tiles starts from, and the content height when reopening a target grew it. */
   const editStart = (root: TileNode, movedId?: string, targetId?: string): { root: TileNode; grownPx?: number } => {
     if (!pushes()) return { root };
@@ -155,10 +169,15 @@ export function TilingWorkspace(props: TilingWorkspaceProps) {
     return { root: start.root, grownPx: start.heightPx === content ? undefined : start.heightPx };
   };
   /** Moves, removals, tabs, placements and resizes that report no height (equalise, row dividers). */
-  const restructure = (next: TileNode | undefined, grownPx?: number) => { if (next !== props.layout) change(next, editHeight(next, grownPx)); };
+  const restructure = (next: TileNode | undefined, grownPx?: number) => {
+    if (next === props.layout) return;
+    const settled = settle(next, grownPx);
+    change(settled.next, settled.heightPx);
+  };
 
   /** The size an edit from `start` is planned at: the rendered size it will have. */
-  const editSize = (start: { root: TileNode; grownPx?: number }): TileSize => ({ width: layoutSize().width, height: editHeight(start.root, start.grownPx) ?? layoutSize().height });
+  const editSize = (start: { root: TileNode; grownPx?: number }): TileSize =>
+    ({ width: layoutSize().width, height: editHeight(start.root, start.grownPx) ?? contentHeightOf(start.root) });
 
   const planFor = (movedId: string, targetId: string, zone: DropZone) => {
     if (!props.layout) return null;
@@ -206,7 +225,11 @@ export function TilingWorkspace(props: TilingWorkspaceProps) {
   createEffect(on(overlayOpen, (open, before) => { if (before !== undefined || open) props.onOverlayChange?.(open); }));
   onCleanup(() => { if (untrack(overlayOpen)) props.onOverlayChange?.(false); });
 
-  const place = (id: string, next: TileNode, grownPx?: number) => (props.onPlace ? props.onPlace(id, next, editHeight(next, grownPx)) : restructure(next, grownPx));
+  const place = (id: string, next: TileNode, grownPx?: number) => {
+    if (!props.onPlace) return restructure(next, grownPx);
+    const settled = settle(next, grownPx);
+    props.onPlace(id, settled.next ?? next, settled.heightPx);
+  };
   // An empty workspace has one place for the tile, so it skips the placement layer.
   createEffect(() => {
     const pending = props.placing;
