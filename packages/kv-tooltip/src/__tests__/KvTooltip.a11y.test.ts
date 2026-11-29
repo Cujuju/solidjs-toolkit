@@ -439,6 +439,49 @@ describe('KvTooltip accessibility', () => {
 
     dispose();
   });
+
+  it('observes the trigger subtree only while its description is active', () => {
+    const activeObservers = new Set<MutationObserver>();
+    class CountingObserver extends MutationObserver {
+      override observe(target: Node, options?: MutationObserverInit): void {
+        super.observe(target, options);
+        activeObservers.add(this);
+      }
+
+      override disconnect(): void {
+        super.disconnect();
+        activeObservers.delete(this);
+      }
+    }
+
+    const [describeTrigger, setDescribeTrigger] = createSignal(false);
+    const button = document.createElement('button');
+    vi.stubGlobal('MutationObserver', CountingObserver);
+    try {
+      const { dispose, container } = renderTooltip({
+        entries: { Delta: '0.42' },
+        get describeTrigger() { return describeTrigger(); },
+        children: button,
+      });
+      try {
+        expect(activeObservers.size).toBe(0);
+
+        setDescribeTrigger(true);
+        expect(activeObservers.size).toBe(1);
+        const node = getDescriptionNode(container);
+        expect(node).not.toBeNull();
+        expect(button.getAttribute('aria-describedby')).toBe(node!.id);
+
+        setDescribeTrigger(false);
+        expect(activeObservers.size).toBe(0);
+        expect(button.getAttribute('aria-describedby')).toBeNull();
+      } finally {
+        dispose();
+      }
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });
 
 describe('KvTooltip a11y — interactive extraContent and nested triggers', () => {
