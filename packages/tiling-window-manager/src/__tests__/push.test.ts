@@ -304,11 +304,9 @@ describe('a top-level fold’s come-back size', () => {
     expect(rectsAt(result.root, result.heightPx, collapseOptions).a?.height).toBeCloseTo(100, PX_DIGITS);
   });
 
-  it('keeps every share positive when a reopen starts with no open pixels', () => {
-    const root = col([50, 40, 100], fold('a', 50), fold('b', 40), t('c'));
-    const result = pushedCollapse(root, { width: WIDTH, height: 2 * BAR + 2 * GAP }, 'a', null, { ...collapseOptions, ...options({ a: 50 }), barPx: BAR, columnCollapseShrinks: true });
-    const { sizes } = result.root as TileSplit;
-    expect(sizes.every((share) => share > 0)).toBe(true);
-    expect(sizes[1]).toBe(40);
+  it('survives an edge change', () => {
+    const root = col([100, 100, 100], t('a'), fold('b', 100), t('c'));
+    const turned = pushedCollapse(root, { width: WIDTH, height: stretched }, 'b', 'bottom', collapseOptions);
+    expect((turned.root as TileSplit).children[1]).toEqual({ kind: 'tile', id: 'b', collapsed: { edge: 'bottom', comeBackPx: 100 } });
   });
 });

@@ -22,22 +22,20 @@ type Options = Pick<TileLayoutOptions, 'gapPx' | 'minSizes'>;
 /** Each column child's own pixels: open heights without held strips, collapsed come-back sizes. */
 type Heights = Map<TileSplit, number[]>;
 
-/** Push edits store pixel heights as shares, so with no open pixels to measure, a share reads as this many pixels. */
-const STORED_PX_PER_SHARE = 1;
-
-/** Column heights of `root`'s layout. A top-level fold's `comeBackPx` is its height, so no content height or share edit rescales it. */
+/**
+ * Column heights of `root`'s layout. A top-level fold's `comeBackPx` is its height, so no content height or share edit rescales it.
+ * Callers lay out at least the tree's minimum height, so open tiles always have pixels to measure.
+ */
 function columnHeights(layout: TileLayout, root: TileNode): Heights {
   const heights: Heights = new Map();
   for (const [split, { shareSpacePx, totalShare }] of layout.splitSpaces) {
     if (split.dir !== 'column') continue;
     // Handle shares already reverse holder transfers and match clamped pixels. Without a handle, stored shares are exact.
     const shares = layout.handles.find((handle) => handle.split === split)?.sizes ?? split.sizes;
-    // With no open pixels, shares stay positive pixels instead of zeros.
-    const pxPerShare = shareSpacePx > 0 && totalShare > 0 ? shareSpacePx / totalShare : STORED_PX_PER_SHARE;
     heights.set(split, shares.map((share, i) => {
       const child = valueAt(split.children, i);
       const comeBackPx = split === root && child.kind !== 'split' ? child.collapsed?.comeBackPx : undefined;
-      return comeBackPx ?? share * pxPerShare;
+      return comeBackPx ?? share * shareSpacePx / totalShare;
     }));
   }
   return heights;

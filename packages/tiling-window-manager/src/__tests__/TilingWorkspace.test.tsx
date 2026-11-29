@@ -146,6 +146,24 @@ describe('TilingWorkspace', () => {
     expect(reopenedPx(next as TileNode, floor, 'a', bar)).toBeCloseTo(100);
   });
 
+  it('reopens from the tiles’ minimum height when the owner’s height is below it', () => {
+    const bar = 30;
+    const fold = (id: string, comeBackPx: number): TileNode => ({ kind: 'tile', id, collapsed: { edge: 'top', comeBackPx } });
+    const stack: TileNode = { kind: 'split', dir: 'column', sizes: [50, 40, 100], children: [fold('a', MIN), fold('b', 40), t('c')] };
+    const minimumPx = 2 * bar + MIN + 2 * GAP;
+    const onLayoutChange = vi.fn<(next: TileNode | undefined, heightPx?: number) => void>();
+    const { getByText } = render(() => (
+      <TilingWorkspace layout={stack} onLayoutChange={onLayoutChange} gapPx={GAP} verticalResize="push" heightPx={2 * bar + 2 * GAP}
+        minSize={() => ({ width: MIN, height: MIN })} collapse={{ barPx: bar }}>
+        {(tile) => <button type="button" onClick={() => tile.collapse.set(null)}>Open {tile.id}</button>}
+      </TilingWorkspace>
+    ));
+    fireEvent.click(getByText('Open a'));
+    const [next, heightPx] = valueAt(onLayoutChange.mock.calls, 0);
+    expect(next).toMatchObject({ sizes: [MIN, 40, MIN] });
+    expect(heightPx).toBe(minimumPx + MIN - bar);
+  });
+
   it('reports nothing for a row-divider step that changes nothing while the content is below the floor', () => {
     const onLayoutChange = vi.fn();
     const half = (WIDTH - GAP) / 2;

@@ -120,8 +120,8 @@ export function TilingWorkspace(props: TilingWorkspaceProps) {
     };
   };
   const baseOptions = createMemo(() => optionsFor(props.placing ? [...ids(), props.placing.id] : ids()));
-  /** With `growHeight`, the content is never shorter than a tree's minimums. */
-  const minHeightOf = (root: TileNode | undefined) => (props.growHeight && root ? minimumSize(root, baseOptions()).height : 0);
+  /** With `growHeight` or push resizing, the content is never shorter than a tree's minimums: push edits measure open tiles' pixels. */
+  const minHeightOf = (root: TileNode | undefined) => ((props.growHeight || pushes()) && root ? minimumSize(root, baseOptions()).height : 0);
   const minHeight = () => minHeightOf(props.layout);
   /** Push mode's set height: a live drag's, else the owner's (never under the minimums), else the measured one. */
   const fixedHeight = () => pushDraft()?.heightPx ?? (props.heightPx === undefined ? undefined : Math.max(props.heightPx, minHeight(), props.minHeightPx ?? 0));
@@ -165,7 +165,10 @@ export function TilingWorkspace(props: TilingWorkspaceProps) {
   /** Moves, removals, tabs, placements and resizes that report no height (equalise, row dividers). */
   const restructure = (next: TileNode | undefined, startPx?: number) => { if (next !== props.layout) change(next, editHeight(next, startPx)); };
 
-  /** The size an edit from `start` is planned at: the rendered size it will have. */
+  /**
+   * The size an edit from `start` is planned at: the rendered size it will have.
+   * Residual: an automatic height held open by the current tree's minimums can't see the host's height, so an edit lowering them plans at the old one.
+   */
   const editSize = (start: { root: TileNode; startPx?: number }): TileSize =>
     ({ width: layoutSize().width, height: editHeight(start.root, start.startPx) ?? contentHeightOf(start.root) });
 
