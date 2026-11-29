@@ -317,6 +317,23 @@ describe('TilingWorkspace', () => {
     expect(heightPx).toBe(rendered);
   });
 
+  it('reports the placed tree’s minimum height when a reflow placement raises it above the rendered height', () => {
+    const tallMin = 250;
+    // n 250 + gap + a 100 needs 360px, above the 300px client height.
+    const needed = tallMin + GAP + 100;
+    const onPlace = vi.fn<(id: string, next: TileNode, heightPx?: number) => void>();
+    const { getByLabelText } = render(() => (
+      <TilingWorkspace layout={t('a')} onLayoutChange={() => {}} gapPx={GAP} verticalResize="push" growHeight placement="reflow"
+        minSize={(id) => ({ width: MIN, height: id === 'n' ? tallMin : 100 })} placing={{ id: 'n', label: 'Chart' }} onPlace={onPlace} keyboardPlacement>
+        {(tile) => <div>{tile.id}</div>}
+      </TilingWorkspace>
+    ));
+    const target = getByLabelText('Place beside a');
+    fireEvent.keyDown(target, { key: 'ArrowUp' });
+    fireEvent.keyDown(target, { key: 'Enter' });
+    expect(valueAt(onPlace.mock.calls, 0)[2]).toBe(needed);
+  });
+
   it('opens the dock menu when a folded tile is dropped on the centre of another', () => {
     const bar = 60;
     const stack: TileNode = { kind: 'split', dir: 'column', sizes: [100, 100], children: [{ kind: 'tile', id: 'a', collapsed: { edge: 'top' } }, t('b')] };

@@ -120,7 +120,9 @@ export function TilingWorkspace(props: TilingWorkspaceProps) {
     };
   };
   const baseOptions = createMemo(() => optionsFor(props.placing ? [...ids(), props.placing.id] : ids()));
-  const minHeight = () => (props.growHeight && props.layout ? minimumSize(props.layout, baseOptions()).height : 0);
+  /** With `growHeight`, the content is never shorter than a tree's minimums. */
+  const minHeightOf = (root: TileNode | undefined) => (props.growHeight && root ? minimumSize(root, baseOptions()).height : 0);
+  const minHeight = () => minHeightOf(props.layout);
   /** Push mode's set height: a live drag's, else the owner's (never under the minimums), else the measured one. */
   const fixedHeight = () => pushDraft()?.heightPx ?? (props.heightPx === undefined ? undefined : Math.max(props.heightPx, minHeight(), props.minHeightPx ?? 0));
   const layoutSize = () => ({ width: size().width, height: (pushes() ? fixedHeight() : undefined) ?? size().height });
@@ -143,7 +145,8 @@ export function TilingWorkspace(props: TilingWorkspaceProps) {
   /** Push mode's content height: the owner's, else the measured one, never under the minimums. */
   const contentHeight = () => Math.max(props.heightPx ?? layoutSize().height, minHeight());
   /** Push mode: the height an edit renders at, reported even when the owner has not set `heightPx`. Below the floor it adopts the rendered height. */
-  const editHeight = (grownPx?: number) => (pushes() ? Math.max(grownPx ?? contentHeight(), minHeight(), props.minHeightPx ?? 0) : undefined);
+  const editHeight = (next: TileNode | undefined, grownPx?: number) =>
+    (pushes() ? Math.max(grownPx ?? contentHeight(), minHeightOf(next), props.minHeightPx ?? 0) : undefined);
   /** The tree an edit touching these tiles starts from, and the content height when reopening a target grew it. */
   const editStart = (root: TileNode, movedId?: string, targetId?: string): { root: TileNode; grownPx?: number } => {
     if (!pushes()) return { root };
@@ -152,10 +155,10 @@ export function TilingWorkspace(props: TilingWorkspaceProps) {
     return { root: start.root, grownPx: start.heightPx === content ? undefined : start.heightPx };
   };
   /** Moves, removals, tabs, placements and resizes that report no height (equalise, row dividers). */
-  const restructure = (next: TileNode | undefined, grownPx?: number) => { if (next !== props.layout) change(next, editHeight(grownPx)); };
+  const restructure = (next: TileNode | undefined, grownPx?: number) => { if (next !== props.layout) change(next, editHeight(next, grownPx)); };
 
   /** The size an edit from `start` is planned at: the rendered size it will have. */
-  const editSize = (start: { grownPx?: number }): TileSize => ({ width: layoutSize().width, height: editHeight(start.grownPx) ?? layoutSize().height });
+  const editSize = (start: { root: TileNode; grownPx?: number }): TileSize => ({ width: layoutSize().width, height: editHeight(start.root, start.grownPx) ?? layoutSize().height });
 
   const planFor = (movedId: string, targetId: string, zone: DropZone) => {
     if (!props.layout) return null;
@@ -203,7 +206,7 @@ export function TilingWorkspace(props: TilingWorkspaceProps) {
   createEffect(on(overlayOpen, (open, before) => { if (before !== undefined || open) props.onOverlayChange?.(open); }));
   onCleanup(() => { if (untrack(overlayOpen)) props.onOverlayChange?.(false); });
 
-  const place = (id: string, next: TileNode, grownPx?: number) => (props.onPlace ? props.onPlace(id, next, editHeight(grownPx)) : restructure(next, grownPx));
+  const place = (id: string, next: TileNode, grownPx?: number) => (props.onPlace ? props.onPlace(id, next, editHeight(next, grownPx)) : restructure(next, grownPx));
   // An empty workspace has one place for the tile, so it skips the placement layer.
   createEffect(() => {
     const pending = props.placing;
