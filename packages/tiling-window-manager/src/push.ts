@@ -1,7 +1,7 @@
 import { computeTileLayout, DEFAULT_COLLAPSED_PX, minimumSize, type LayoutHandle, type TileLayout, type TileLayoutOptions, type TileSize } from './layout.js';
 import { canCollapse, collapsedIndices, setSlotCollapsed, type CollapsePermission } from './tileCollapse.js';
 import { removeTile, resizeSplit } from './tileEdits.js';
-import { EVEN_SPLIT_PARTS, findSlot, nodeAt, slotKey, type CollapseEdge, type TileNode, type TilePath, type TileSplit } from './tileTree.js';
+import { EVEN_SPLIT_PARTS, findSlot, nodeAt, slotIds, type CollapseEdge, type TileNode, type TilePath, type TileSplit } from './tileTree.js';
 import { valueAt } from './valueAt.js';
 
 /** One arrow press moves a pushing divider this far. */
@@ -148,26 +148,25 @@ export function canPushCollapse(root: TileNode | undefined, id: string, edge: Co
 
 /**
  * The tree a move, tab merge, placement or removal starts from. A folded target reopens and grows the content.
- * A moved folded top-level tile opens without growth, so removing it gives its space to its siblings, not a holder.
+ * A moved folded tile in the top-level column opens without growth, so removing it gives its space to its siblings, not a holder.
+ * Rows keep share semantics: there a removed fold's share goes to its holder.
  */
 export function pushEditStart(root: TileNode, size: TileSize, options: TileLayoutOptions, movedId?: string, targetId?: string): PushedLayout {
   let start: PushedLayout = { root, heightPx: size.height };
   if (targetId && findSlot(root, targetId)?.slot.collapsed) start = pushedCollapse(root, size, targetId, null, options);
-  const moved = movedId ? findSlot(start.root, movedId) : undefined;
-  if (movedId && moved?.parent === start.root && moved.slot.kind === 'tile' && moved.slot.collapsed) {
-    start = { ...start, root: setSlotCollapsed(start.root, movedId, null) };
-  }
+  const top = start.root;
+  if (!movedId || top.kind !== 'split' || top.dir !== 'column') return start;
+  const moved = findSlot(top, movedId);
+  if (moved?.parent === top && moved.slot.kind === 'tile' && moved.slot.collapsed) start = { ...start, root: setSlotCollapsed(top, movedId, null) };
   // Taking the moved tile out can leave a top-level fold with no open neighbour, which the tree repair reopens.
   // Reopen those here instead, so the content grows by their come-back sizes.
-  const top = start.root;
-  if (movedId && top.kind === 'split' && top.dir === 'column') {
-    const rest = removeTile(top, movedId);
-    for (const child of top.children) {
-      if (child.kind === 'split' || !child.collapsed) continue;
-      const id = slotKey(child);
-      if (findSlot(rest, id)?.slot.collapsed) continue;
-      start = pushedCollapse(start.root, { width: size.width, height: start.heightPx }, id, null, options);
-    }
+  const rest = removeTile(start.root, movedId);
+  for (const child of top.children) {
+    if (child.kind === 'split' || !child.collapsed) continue;
+    // A tab that survives the removal addresses the slot.
+    const id = slotIds(child).find((tab) => tab !== movedId);
+    if (id === undefined || findSlot(rest, id)?.slot.collapsed) continue;
+    start = pushedCollapse(start.root, { width: size.width, height: start.heightPx }, id, null, options);
   }
   return start;
 }

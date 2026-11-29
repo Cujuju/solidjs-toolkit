@@ -240,6 +240,19 @@ describe('pushedCollapse', () => {
     expect(start.root).toMatchObject({ sizes: [200, 100], children: [t('a'), t('b')] });
   });
 
+  it('keeps a folded tab group folded when its active tab is removed', () => {
+    const folded = col([100, 100], { kind: 'tabs', active: 0, collapsed: { edge: 'top' }, children: [{ kind: 'tile', id: 'a' }, { kind: 'tile', id: 'b' }] }, t('c'));
+    const content = BAR + 100 + GAP;
+    const start = pushEditStart(folded, { width: WIDTH, height: content }, collapseOptions, 'a');
+    expect(start).toEqual({ root: folded, heightPx: content });
+  });
+
+  it('leaves a moved fold in a root row folded, so its share goes to its holder', () => {
+    const folded = row([100, 100, 100], { kind: 'tile', id: 'a', collapsed: { edge: 'left' } }, t('b'), t('c'));
+    const start = pushEditStart(folded, { width: WIDTH, height: 100 }, collapseOptions, 'a');
+    expect(start).toEqual({ root: folded, heightPx: 100 });
+  });
+
   it('grows the bottom tile of a nested column whose open tile holds a collapsed strip', () => {
     const nested = col([100, 200, 300], t('a'), { kind: 'tile', id: 'b', collapsed: { edge: 'top' } }, t('c'));
     const root = row([1, 1], nested, t('d'));
