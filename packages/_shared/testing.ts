@@ -11,6 +11,15 @@ export function defined<T extends {} | null>(value: T | undefined, what = 'value
   return value;
 }
 
+/** Find side-effect stylesheet imports relative to their raw-glob module paths. */
+export function stylesheetImports(modules: Record<string, string>): string[] {
+  return Object.entries(modules).flatMap(([path, source]) => {
+    const directory = path.slice(0, path.lastIndexOf('/') + 1);
+    return Array.from(source.matchAll(/^import ['"](\.{1,2}\/[^'"]+\.css)['"];?$/gm),
+      (match) => directory + valueAt(match, 1));
+  });
+}
+
 /** Expand local quoted CSS imports from Vite raw-glob sources in cascade order. */
 export function expandStylesheets(sources: Record<string, string>, entries: readonly string[]) {
   const resolve = (path: string, from = 'file:///__tests__/') => new URL(path, from).href;

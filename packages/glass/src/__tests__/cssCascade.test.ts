@@ -1,23 +1,25 @@
 /// <reference types="vite/client" />
 import { describe, expect, it } from 'vitest';
-import { valueAt } from '../../../_shared/testing.js';
+import { expandStylesheets, stylesheetImports, valueAt } from '../../../_shared/testing.js';
 
 /**
  * Cascade contracts jsdom cannot compute (it applies no stylesheet), read from
  * the CSS source text — the approach accordion-dock's `cssCascade.test.ts` takes.
  */
 
-const CSS_SOURCES = import.meta.glob('../*.css', {
+const CSS_SOURCES = import.meta.glob<string>(['../*.css', '../styles/*.css'], {
   query: '?raw',
   import: 'default',
   eager: true,
-}) as Record<string, string>;
+});
+const CSS_MODULES = import.meta.glob<string>(['../index.ts', '../MenuTintSection.tsx'], {
+  query: '?raw', import: 'default', eager: true,
+});
 
 /** Every comma-separated selector of every `selector { body }` run, comments stripped. */
 function selectors(): string[] {
-  const css = Object.values(CSS_SOURCES)
-    .map((s) => s.replace(/\/\*[\s\S]*?\*\//g, ''))
-    .join('\n');
+  const { css: source } = expandStylesheets(CSS_SOURCES, stylesheetImports(CSS_MODULES));
+  const css = source.replace(/\/\*[\s\S]*?\*\//g, '');
   return Array.from(css.matchAll(/([^{};]+)\{[^{}]*\}/g), (m) => valueAt(m, 1))
     .flatMap((group) => group.split(','))
     .map((s) => s.trim());
