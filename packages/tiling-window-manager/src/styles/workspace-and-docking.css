@@ -1,0 +1,232 @@
+/*
+ * Tiling window manager. Theme with --twm-* custom properties; the fallbacks suit a dark surface.
+ * Tiles and previews are absolutely positioned in workspace pixels.
+ */
+.twm {
+  position: relative;
+  min-width: 0;
+  /* Push mode sets --twm-min-height inline to the tiles' minimums; host CSS can override min-height. */
+  min-height: var(--twm-min-height);
+  overflow: hidden;
+}
+/* A growing workspace shows a preview that reaches below its current height. */
+.twm[data-grow] {
+  overflow: visible;
+}
+.twm[data-dragging] {
+  cursor: grabbing;
+  user-select: none;
+}
+.twm-tile {
+  position: absolute;
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+}
+.twm-tile > * {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+.twm-tile[data-dragging] {
+  opacity: 0.6;
+}
+/* Keep tile content below the resize readout while raised tiles paint above their peers. */
+.twm[data-readout-active] > .twm-tile {
+  isolation: isolate;
+}
+.twm[data-readout-active] > .twm-tile[data-raised] {
+  z-index: 1;
+}
+
+.twm-handle {
+  position: absolute;
+  z-index: 1;
+  touch-action: none;
+  border-radius: 2px;
+}
+/* The grab area overhangs a gap narrower than --twm-handle-grab, so spacing and grab size stay independent. */
+@layer cujuju-defaults {
+  /* Each workspace resets it, so a nested workspace never inherits an outer push minimum. */
+  .twm {
+    --twm-min-height: 0px;
+  }
+  .twm-handle::before {
+    --twm-handle-overhang: min(0px, calc((100% - var(--twm-handle-grab, 12px)) / 2));
+  }
+}
+.twm-handle::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+.twm-handle[data-dir='row']::before {
+  inset-inline: var(--twm-handle-overhang);
+}
+.twm-handle[data-dir='column']::before {
+  inset-block: var(--twm-handle-overhang);
+}
+.twm-handle[data-dir='row'] {
+  cursor: col-resize;
+}
+.twm-handle[data-dir='column'] {
+  cursor: row-resize;
+}
+.twm-handle:hover,
+.twm-handle:focus-visible {
+  background: var(--twm-accent, #8b5cf6);
+  outline: none;
+}
+
+/* Placement preview and the direct title-bar tab target. */
+.twm-preview,
+.twm-preview-target {
+  position: absolute;
+  z-index: 3;
+  box-sizing: border-box;
+  pointer-events: none;
+  border-radius: var(--twm-radius, 8px);
+}
+.twm-preview {
+  border: 1px solid var(--twm-accent, #8b5cf6);
+  background: var(--twm-accent-soft, rgba(139, 92, 246, 0.18));
+}
+.twm-preview[data-blocked='true'] {
+  border-color: var(--twm-danger, #ef4444);
+  background: var(--twm-danger-soft, rgba(239, 68, 68, 0.14));
+}
+.twm-preview-target {
+  border: 1px dashed var(--twm-border-strong, rgba(255, 255, 255, 0.35));
+}
+
+.twm-dock-guides {
+  position: absolute;
+  z-index: 3;
+  overflow: hidden;
+  pointer-events: none;
+  container-type: size;
+  border-radius: var(--twm-radius, 8px);
+}
+.twm-dock-map {
+  display: block;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: var(--twm-border-strong, rgba(190, 203, 233, 0.6));
+  stroke-width: 1;
+  background: color-mix(in srgb, var(--twm-surface, #1f2435) 42%, transparent);
+}
+.twm-dock-highlight {
+  fill: var(--twm-accent-soft, rgba(139, 92, 246, 0.24));
+  stroke: var(--twm-accent, #a78bfa);
+  stroke-width: 2;
+}
+.twm-dock-highlight[data-blocked] {
+  fill: var(--twm-danger-soft, rgba(239, 68, 68, 0.14));
+  stroke: var(--twm-danger, #ef4444);
+  stroke-dasharray: 4 3;
+}
+.twm-dock-label {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 5px;
+  transform: translate(-50%, -50%);
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: var(--twm-surface, #1f2435);
+  color: var(--twm-text, #f0f3ff);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.twm-dock-label[data-active]:not([data-blocked]) {
+  border-color: var(--twm-accent, #a78bfa);
+  box-shadow: inset 0 0 0 1px var(--twm-accent-soft, rgba(139, 92, 246, 0.24));
+}
+.twm-dock-label[data-blocked] {
+  opacity: 0.55;
+  text-decoration: line-through;
+}
+.twm-dock-icon {
+  box-sizing: border-box;
+  width: 15px;
+  height: 12px;
+  border: 1px solid currentColor;
+  border-radius: 2px;
+}
+.twm-dock-label[data-zone='left'] .twm-dock-icon {
+  background: linear-gradient(to right, currentColor 50%, transparent 50%);
+}
+.twm-dock-label[data-zone='right'] .twm-dock-icon {
+  background: linear-gradient(to left, currentColor 50%, transparent 50%);
+}
+.twm-dock-label[data-zone='top'] .twm-dock-icon {
+  background: linear-gradient(to bottom, currentColor 50%, transparent 50%);
+}
+.twm-dock-label[data-zone='bottom'] .twm-dock-icon {
+  background: linear-gradient(to top, currentColor 50%, transparent 50%);
+}
+.twm-dock-label[data-zone='center'] .twm-dock-icon {
+  border-top: 4px double currentColor;
+}
+@container (max-width: 240px) or (max-height: 100px) {
+  .twm-dock-text { display: none; }
+}
+@container (max-width: 92px) or (max-height: 80px) {
+  .twm-dock-label { padding: 0; border: 0; }
+}
+@container (max-width: 60px) or (max-height: 48px) {
+  .twm-dock-icon {
+    width: min(15px, 24cqw);
+    height: min(12px, 24cqh);
+  }
+  .twm-dock-label[data-zone='center'] .twm-dock-icon { border-top-width: 3px; }
+}
+
+.twm-placement {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  cursor: crosshair;
+}
+.twm-caption {
+  position: absolute;
+  bottom: 16px;
+  left: 50%;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: calc(100% - 32px);
+  padding: 10px 14px;
+  transform: translateX(-50%);
+  cursor: default;
+  border: 1px solid var(--twm-border, rgba(255, 255, 255, 0.12));
+  border-radius: var(--twm-radius, 8px);
+  background: var(--twm-surface, #1e1e2e);
+  box-shadow: var(--twm-shadow, 0 8px 24px rgba(0, 0, 0, 0.4));
+  color: var(--twm-text, #e5e7eb);
+  font-size: 12px;
+}
+.twm-caption strong {
+  display: block;
+}
+.twm-caption-sub {
+  color: var(--twm-text-muted, #9ca3af);
+}
+.twm-caption-cancel {
+  flex-shrink: 0;
+  padding: 4px 8px;
+  cursor: pointer;
+  border: 1px solid var(--twm-border, rgba(255, 255, 255, 0.12));
+  border-radius: 6px;
+  background: transparent;
+  color: var(--twm-text-muted, #9ca3af);
+  font: inherit;
+}
+.twm-caption-cancel:hover {
+  color: var(--twm-text, #e5e7eb);
+}

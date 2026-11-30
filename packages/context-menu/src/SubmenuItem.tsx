@@ -1,26 +1,13 @@
-import { GlassMenu } from '@cujuju/solidjs-glass-menu';
 import { createAfterPaint, floatingBounds, safeAddEventListener } from '@cujuju/solidjs-hooks';
 import { createEffect, createMemo, createSignal, onCleanup, Show, useContext, type JSX } from 'solid-js';
-import { Portal } from 'solid-js/web';
-import { POPOVER_STACK_ATTR } from './_internal/popoverStack.js';
 import { CustomSubmenuScope, type SubmenuScope } from './_internal/submenuScope.js';
-import { MenuEntries } from './MenuEntries.js';
 import { createSubmenuHover } from './submenuHover.js';
 import { computeSubmenuStyle, type SubmenuStyle } from './submenuPosition.js';
-import { isDivider, type ContextMenuSubmenu } from './types.js';
+import { SubmenuFlyout } from './SubmenuFlyout.js';
+import type { ContextMenuSubmenu } from './types.js';
 
 /** First control a keyboard-opened submenu focuses: an enabled row button or slider. */
 const FLYOUT_FOCUS_SELECTOR = 'button:not(:disabled), input';
-
-/** Searchable text of an entry label — a JSX label contributes its rendered text. */
-function labelText(label: unknown): string {
-  if (typeof label === 'string') return label;
-  if (typeof label === 'number') return String(label);
-  // `<Show>` / dynamic fragments compile to accessors.
-  if (typeof label === 'function') return labelText(label());
-  if (Array.isArray(label)) return label.map(labelText).join('');
-  return label instanceof Node ? label.textContent ?? '' : '';
-}
 
 interface SubmenuTriggerProps {
   /** Flyout entries and options; label and icon are not rendered or searched. */
@@ -222,48 +209,12 @@ export function SubmenuItem(props: Omit<SubmenuTriggerProps, 'children'> & {
     }
   });
 
-  const filteredChildren = () => {
-    const q = filter().toLowerCase();
-    if (!q) return props.submenu.children;
-    return props.submenu.children.filter((child) => {
-      if (isDivider(child)) return false;
-      if ('label' in child) return labelText(child.label).toLowerCase().includes(q);
-      return true;
-    });
-  };
-
   // Set `popover` via ref: Solid's JSX types lack the global attr. Manual mode — the menu's
   // own listeners and [data-popover-stack] own dismiss.
   const setFlyout = (el: HTMLDivElement) => {
     flyoutRef = el;
     el.setAttribute('popover', 'manual');
   };
-
-  // Built lazily, so a closed submenu never mounts its children. A nested sub-submenu sits
-  // flush beside THIS submenu and inherits our surface.
-  const renderFlyoutBody = () => (
-    <CustomSubmenuScope.Provider value={undefined}>
-      <Show when={props.submenu.scrollable}>
-        <div class="cujuju-context-menu-flyout-search">
-          <input
-            ref={searchRef}
-            type="text"
-            placeholder="Search..."
-            onInput={(e) => setFilter(e.currentTarget.value)}
-            onClick={(e) => e.stopPropagation()}
-            onMouseDown={(e) => e.stopPropagation()}
-          />
-        </div>
-      </Show>
-      <MenuEntries
-        items={filteredChildren()}
-        onClose={menu.onClose}
-        parentMenuRef={() => flyoutRef ?? null}
-        surface={menu.surface}
-        promoteAncestors={promoteParentChain}
-      />
-    </CustomSubmenuScope.Provider>
-  );
 
   const renderTrigger = () => (
     <button
@@ -300,39 +251,23 @@ export function SubmenuItem(props: Omit<SubmenuTriggerProps, 'children'> & {
   );
 
   const renderFlyout = () => (
-    <Show when={isOpen()}>
-      {/* Portal out of the parent's DOM tree: sidesteps the `backdrop-filter`
-          containing-block trap (a glass ancestor re-anchors fixed descendants).
-          `data-popover-stack` keeps the menu's dismiss from firing inside it. */}
-      <Portal>
-        {menu.surface === 'solid' ? (
-          <div
-            ref={setFlyout}
-            class="cujuju-context-menu cujuju-context-menu-flyout cujuju-context-menu--solid"
-            {...{ [POPOVER_STACK_ATTR]: '' }}
-            style={flyoutStyle()}
-            onMouseEnter={hover.endAim}
-            onClick={props.builtin ? undefined : stopFlyoutClick}
-            onKeyDown={onFlyoutKeyDown}
-          >
-            {renderFlyoutBody()}
-          </div>
-        ) : (
-          <GlassMenu
-            overflow="visible"
-            ref={setFlyout}
-            class="cujuju-context-menu cujuju-context-menu-flyout"
-            {...{ [POPOVER_STACK_ATTR]: '' }}
-            style={flyoutStyle()}
-            onMouseEnter={hover.endAim}
-            onClick={props.builtin ? undefined : stopFlyoutClick}
-            onKeyDown={onFlyoutKeyDown}
-          >
-            {renderFlyoutBody()}
-          </GlassMenu>
-        )}
-      </Portal>
-    </Show>
+    <SubmenuFlyout
+      open={isOpen()}
+      surface={menu.surface}
+      style={flyoutStyle()}
+      scrollable={props.submenu.scrollable}
+      entries={props.submenu.children}
+      filter={filter()}
+      setFilter={setFilter}
+      setFlyout={setFlyout}
+      setSearchRef={(el) => { searchRef = el; }}
+      parentMenuRef={() => flyoutRef ?? null}
+      promoteAncestors={promoteParentChain}
+      onClose={menu.onClose}
+      onMouseEnter={hover.endAim}
+      onClick={props.builtin ? undefined : stopFlyoutClick}
+      onKeyDown={onFlyoutKeyDown}
+    />
   );
 
   return props.builtin ? (

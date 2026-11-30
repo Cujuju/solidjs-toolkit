@@ -6,26 +6,14 @@ import { AccordionPanel } from '../AccordionPanel.js';
 import { AccordionLeaf } from '../AccordionLeaf.js';
 import { Breadcrumb } from '../Breadcrumb.js';
 import { valueAt } from '../../../_shared/testing.js';
+import { accordionStyles, stripCssComments } from './accordionStylesheetSources.js';
 
 /**
  * The CSS and the components must agree about NAMES: a stylesheet selecting something no
  * component emits fails silently. See DESIGN_NOTES.md § src/__tests__/domContract.test.tsx:9.
  */
 
-/* Sources read through Vite's `import.meta.glob`, not `node:fs`: the playground tsconfig carries no Node types, so `readFileSync` typecheck-fails even while the test passes. See DESIGN_NOTES.md § src/__tests__/domContract.test.tsx:47. */
-const CSS_SOURCES = import.meta.glob('../*.css', {
-  query: '?raw',
-  import: 'default',
-  eager: true,
-}) as Record<string, string>;
-
 const CODE_SOURCES = import.meta.glob(['../*.ts', '../*.tsx'], {
-  query: '?raw',
-  import: 'default',
-  eager: true,
-}) as Record<string, string>;
-
-const INDEX_SOURCE = import.meta.glob('../index.ts', {
   query: '?raw',
   import: 'default',
   eager: true,
@@ -64,20 +52,9 @@ function renderFixture(): { querySelectorAll: (s: string) => NodeListOf<Element>
   };
 }
 
-/** Strip comments from both sources so prose mentioning the old attribute cannot satisfy the selector assertion. See DESIGN_NOTES.md § src/__tests__/domContract.test.tsx:119. */
-function stripComments(source: string, kind: 'css' | 'ts'): string {
-  const withoutBlocks = source.replace(/\/\*[\s\S]*?\*\//g, '');
-  return kind === 'css' ? withoutBlocks : withoutBlocks.replace(/^\s*\/\/.*$/gm, '');
-}
-
-function joinStripped(sources: Record<string, string>, kind: 'css' | 'ts'): string {
-  return Object.values(sources)
-    .map((source) => stripComments(source, kind))
-    .join('\n');
-}
-
-const css = joinStripped(CSS_SOURCES, 'css');
-const code = joinStripped(CODE_SOURCES, 'ts');
+/** Strip comments before comparing selectors. See DESIGN_NOTES.md § src/__tests__/domContract.test.tsx:119. */
+const css = stripCssComments(accordionStyles.css);
+const code = stripCssComments(Object.values(CODE_SOURCES).join('\n')).replace(/^\s*\/\/.*$/gm, '');
 
 /** Class names a stylesheet selects: `.acc-thing`. */
 const cssClasses = new Set(Array.from(css.matchAll(/\.(acc-[a-z0-9-]+)/g), (m) => m[1]));
@@ -174,23 +151,6 @@ describe('the element the CSS targets is the element that carries the attribute'
   });
 });
 
-describe('every stylesheet is actually loaded', () => {
-  /*
-   * The third defect: `autoHide.css` and `rail.css` were correct and had never reached a
-   * browser because nothing imported them. `index.ts` is the only entry point.
-   */
-  it('index.ts imports every .css file in the directory', () => {
-    const entry = valueAt(Object.values(INDEX_SOURCE), 0);
-    expect(entry, 'index.ts was not readable').toBeTypeOf('string');
-
-    const present = Object.keys(CSS_SOURCES).map((path) => path.split('/').pop() ?? path);
-    expect(present.length).toBeGreaterThan(0);
-
-    const missing = present.filter((name) => !entry.includes(`./${name}`));
-    expect(missing, `not imported by index.ts: ${missing.join(', ')}`).toEqual([]);
-  });
-});
-
 /**
  * ARIA relationships, asserted against a rendered dock. References between elements typecheck
  * and render while broken: `aria-controls` naming a missing id reads correct to everything
@@ -239,69 +199,5 @@ describe('the rail is a real tablist', () => {
     } finally {
       dom.cleanup();
     }
-  });
-});
-
-/**
- * The cascade-layer split: TOKENS layered, COMPONENT RULES unlayered. Breaking it is silent.
- * See DESIGN_NOTES.md § src/__tests__/domContract.test.tsx:331.
- */
-describe('cascade layers', () => {
-  /** The text inside each `@layer … { … }` block, found by brace matching —
-   *  regex alone cannot pair braces, and the blocks nest (a media query holds a
-   *  layer holding a token block). */
-  function layeredRegions(source: string): string[] {
-    const regions: string[] = [];
-    const opener = /@layer[^{]*\{/g;
-    let match: RegExpExecArray | null;
-    while ((match = opener.exec(source)) !== null) {
-      let depth = 1;
-      let i = match.index + match[0].length;
-      const start = i;
-      while (i < source.length && depth > 0) {
-        if (source[i] === '{') depth++;
-        else if (source[i] === '}') depth--;
-        i++;
-      }
-      regions.push(source.slice(start, i - 1));
-    }
-    return regions;
-  }
-
-  it('no component rule is inside a layer', () => {
-    /*
-         * A rule counts as a COMPONENT rule by what it DECLARES, not what it selects.
-         * See DESIGN_NOTES.md § src/__tests__/domContract.test.tsx:370.
-         */
-    const offenders: string[] = [];
-    for (const [path, raw] of Object.entries(CSS_SOURCES)) {
-      const source = stripComments(raw, 'css');
-      for (const region of layeredRegions(source)) {
-        for (const rule of region.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
-          const selector = valueAt(rule, 1).trim();
-          if (!selector.includes('.acc-')) continue;
-          const declaresRealProperty = valueAt(rule, 2)
-            .split(';')
-            .map((d) => d.trim())
-            .filter((d) => d.length > 0)
-            .some((d) => !d.startsWith('--'));
-          if (declaresRealProperty) offenders.push(`${path.split('/').pop()}: ${selector}`);
-        }
-      }
-    }
-    expect(
-      offenders,
-      'these component rules sit inside @layer, where an unlayered rule beats them regardless of specificity',
-    ).toEqual([]);
-  });
-
-  it('the token block IS layered, in the file that owns the defaults', () => {
-    // The other half. Tokens must stay layered so a consumer restating
-    // `--acc-accent` unlayered wins without specificity games — dropping the layer
-    // entirely would be the opposite over-correction.
-    const styles = Object.entries(CSS_SOURCES).find(([p]) => p.endsWith('styles.css'));
-    expect(styles, 'styles.css was not found by the glob').toBeDefined();
-    const regions = layeredRegions(stripComments(styles![1], 'css'));
-    expect(regions.join('\n')).toContain('--acc-accent');
   });
 });

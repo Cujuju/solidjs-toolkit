@@ -1,0 +1,151 @@
+/* cujuju-solidjs-tri-state-chip — default theme via CSS custom properties.
+   Defaults in @layer so unlayered consumer overrides win regardless of
+   CSS file load order. */
+
+@layer cujuju-defaults {
+  :root {
+    --ctc-bg: transparent;
+    --ctc-color: inherit;
+    --ctc-border: 1px solid currentColor;
+    --ctc-border-hover: 1px solid #6366f1;
+
+    /* Opaque colour behind the chip: the strike knockout repaints the chip surface, and a
+           translucent fill can't hide glyphs. Set it to what the chip sits on. */
+    --ctc-surface: #0f172a;
+    /* Shared by state backgrounds AND the strike knockout, so the knockout matches the
+           chip's colour by construction. */
+    --ctc-tint-strength: 15%;
+    /* Own token: the knockout must composite at the strength currently painted, or a
+           hovered chip shows a dark band across the label. */
+    --ctc-tint-strength-hover: 25%;
+
+    --ctc-bg-included: color-mix(in srgb, var(--ctc-color-included) var(--ctc-tint-strength), transparent);
+    --ctc-color-included: #10b981;
+    --ctc-border-included: 1px solid #10b981;
+    --ctc-bg-included-hover: color-mix(in srgb, var(--ctc-color-included) var(--ctc-tint-strength-hover), transparent);
+
+    --ctc-bg-excluded: color-mix(in srgb, var(--ctc-color-excluded) var(--ctc-tint-strength), transparent);
+    --ctc-color-excluded: #f43f5e;
+    --ctc-border-excluded: 1px solid #f43f5e;
+    --ctc-bg-excluded-hover: color-mix(in srgb, var(--ctc-color-excluded) var(--ctc-tint-strength-hover), transparent);
+
+    /* Fits one default glyph plus space (~1.02em). Wider custom prefixes clip; raise this.
+           Neutral centring tracks it. */
+    --ctc-glyph-col: 1.15em;
+    --ctc-padding: 5px 10px;
+    --ctc-radius: 6px;
+    --ctc-font-size: 0.875rem;
+    --ctc-font-weight: 500;
+    --ctc-gap: 0;
+    --ctc-transition: 150ms ease;
+
+    --ctc-disabled-opacity: 0.5;
+    /* Inset ring in the chip's current state colour lifted toward white, so it belongs to
+           its chip. Override for higher contrast. */
+    --ctc-focus-ring-color: color-mix(in srgb, currentColor 55%, #fff);
+    --ctc-focus-ring: 1px solid var(--ctc-focus-ring-color);
+    --ctc-focus-ring-offset: -1px;
+
+    /* Strike = thin line inside a KNOCKOUT band of the chip's own composite (excluded tint
+           over --ctc-surface), so the line cuts through the word. */
+    --ctc-strike-thickness: 1px;
+    /* 0.5px each side: at DPR 1 it composites as one half-alpha row (near-invisible, as
+           intended); at DPR 2 it is a true device row. */
+    --ctc-strike-knockout-width: 0.5px;
+    --ctc-strike-knockout: color-mix(
+      in srgb,
+      var(--ctc-color-excluded) var(--ctc-tint-strength),
+      var(--ctc-surface)
+    );
+    /* Same composite at the hover strength — see `--ctc-tint-strength-hover`. */
+    --ctc-strike-knockout-hover: color-mix(
+      in srgb,
+      var(--ctc-color-excluded) var(--ctc-tint-strength-hover),
+      var(--ctc-surface)
+    );
+    /* `cut` band: 1px can vanish at xs; 2px reads; >3px looks like a missing stripe. Not
+           shared with strike: thinner line is crisper, thinner gap fainter. */
+    --ctc-cut-thickness: 2px;
+    /* `hatch` tape: 4px bar / 6px gap at 45deg gives two or three bars per chip. Scale both
+           to re-pitch. Colour is weaker than the fill because they multiply. */
+    --ctc-hatch-angle: 45deg;
+    --ctc-hatch-stripe-width: 4px;
+    --ctc-hatch-gap-width: 6px;
+    /* Tape BEHIND the label (0) or ACROSS it (1) — see the hatch rules. */
+    --ctc-hatch-tape-z: 0;
+    --ctc-hatch-color: color-mix(in srgb, var(--ctc-color-excluded) 30%, transparent);
+    --ctc-hatch-color-hover: color-mix(in srgb, var(--ctc-color-excluded) 45%, transparent);
+    --ctc-underline-thickness: 1px;
+    --ctc-underline-offset: 3px;
+    --ctc-badge-size: 13px;
+    --ctc-badge-text: var(--ctc-bg-page, #0b1220);
+    --ctc-rail-width: 3px;
+  }
+}
+
+.ctc-chip {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ctc-gap);
+  padding: var(--ctc-padding);
+  border: var(--ctc-border);
+  border-radius: var(--ctc-radius);
+  background: var(--ctc-bg);
+  color: var(--ctc-color);
+  font-size: var(--ctc-font-size);
+  font-weight: var(--ctc-font-weight);
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color var(--ctc-transition),
+    border-color var(--ctc-transition),
+    color var(--ctc-transition);
+}
+
+/* Fixed token width (not intrinsic) so the centring offset can be exactly half; stable
+   across states. `pre` keeps the trailing space; wide prefixes clip. */
+.ctc-chip-prefix {
+  display: inline-block;
+  width: var(--ctc-glyph-col);
+  white-space: pre;
+  overflow: hidden;
+  text-align: start;
+}
+
+/* No glyph shown: shift the label back half a column to centre it. Transform keeps width
+   untouched; data-glyph-empty (not data-state) respects neutralPrefix. */
+.ctc-chip[data-indicator="glyph"][data-glyph-empty] .ctc-chip-label {
+  transform: translateX(calc(var(--ctc-glyph-col) / -2));
+}
+/* `:dir(rtl)`, not a `[dir="rtl"]` ancestor: it reads the resolved direction, so
+   `dir="auto"` and a `dir` on the chip itself also flip. */
+.ctc-chip[data-indicator="glyph"][data-glyph-empty]:dir(rtl) .ctc-chip-label {
+  transform: translateX(calc(var(--ctc-glyph-col) / 2));
+}
+
+.ctc-chip:hover:not(:disabled) {
+  border: var(--ctc-border-hover);
+}
+
+.ctc-chip[data-state="included"] {
+  background: var(--ctc-bg-included);
+  color: var(--ctc-color-included);
+  border: var(--ctc-border-included);
+}
+
+.ctc-chip[data-state="included"]:hover:not(:disabled) {
+  background: var(--ctc-bg-included-hover);
+  border: var(--ctc-border-included);
+}
+
+.ctc-chip[data-state="excluded"] {
+  background: var(--ctc-bg-excluded);
+  color: var(--ctc-color-excluded);
+  border: var(--ctc-border-excluded);
+}
+
+.ctc-chip[data-state="excluded"]:hover:not(:disabled) {
+  background: var(--ctc-bg-excluded-hover);
+  border: var(--ctc-border-excluded);
+}

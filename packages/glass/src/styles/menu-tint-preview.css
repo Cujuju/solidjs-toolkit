@@ -1,0 +1,80 @@
+/* Live preview stage — anchors backdrop boxes behind the menu so the
+   user sees the smoked-glass tint against extreme luminances. */
+.cujuju-mt-preview-stage {
+  position: relative;
+  width: 260px;
+  margin-top: 4px;
+  margin-left: auto;
+}
+
+/* Backdrop layer — two reference rectangles at the menu centerline. */
+.cujuju-mt-preview-backdrop {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.cujuju-mt-preview-box-black,
+.cujuju-mt-preview-box-white {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 25%;
+}
+
+.cujuju-mt-preview-box-black {
+  top: 25%;
+  background: #000;
+}
+
+.cujuju-mt-preview-box-white {
+  top: 50%;
+  background: #fff;
+}
+
+/* Paired with `.glass-menu` in markup; relative + z-index keeps it above the backdrop boxes. */
+.cujuju-mt-preview {
+  position: relative;
+  z-index: 1;
+  border-radius: var(--radius-md);
+  padding: 8px 0;
+  width: 260px;
+}
+
+.cujuju-mt-preview-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 14px;
+  font-size: var(--font-size-md);
+}
+
+.cujuju-mt-preview-row--primary {
+  color: var(--color-text);
+}
+
+.cujuju-mt-preview-row--secondary {
+  color: var(--color-text-secondary);
+}
+
+.cujuju-mt-preview-pill {
+  font-size: var(--font-size-xs);
+  padding: 1px 8px;
+  border-radius: var(--radius-xl);
+  background: var(--color-surface-raised);
+  color: var(--color-text-secondary);
+}
+
+.cujuju-mt-preview-divider {
+  height: 1px;
+  background: var(--color-border);
+  margin: 4px 0;
+}
+
+.cujuju-mt-preview-footer {
+  padding: 6px 14px;
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+}

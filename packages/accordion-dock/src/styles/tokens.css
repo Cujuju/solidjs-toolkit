@@ -1,0 +1,174 @@
+/* ONLY the token block is layered; component rules here and in the sibling stylesheets stay
+   UNLAYERED. See DESIGN_NOTES.md § src/styles.css:1. */
+
+@layer cujuju-defaults {
+  :root {
+    --acc-bg: #1a1f2e;
+    /* The panel's CONTENT box. See DESIGN_NOTES.md § src/styles.css:36. */
+    --acc-content-bg: transparent;
+    --acc-header-bg: #252d3f;
+    --acc-header-bg-hover: #2c3548;
+    --acc-header-bg-open: #2f3a52;
+    /* A CLOSED panel's header, which under `appearance: cards` IS the whole card. See DESIGN_NOTES.md § src/styles.css:48. */
+    --acc-header-bg-closed: var(--acc-header-bg);
+    --acc-border: #2a2e37;
+    --acc-text: #e6e9ef;
+    --acc-text-muted: #8b93a1;
+    --acc-accent: #4da3ff;
+    --acc-radius: 4px;
+
+    --acc-header-height: 26px;
+    --acc-header-pad-x: 8px;
+    --acc-content-pad: 8px;
+    /* Space between cards. Matched to the content padding: the gap outside a card and the
+     padding inside it are the same rhythm. */
+    --acc-card-gap: 8px;
+    --acc-title-size: 12px;
+    --acc-title-weight: 600;
+
+    /* Wide enough that the rail's scrollbar does not sit on the rotated labels — at 30px it
+     did. Paired with `scrollbar-width: thin` below, which is the actual fix. */
+    --acc-rail-width: 40px;
+    /* Width of the rail's own scrollbar, for engines that only honour the WebKit
+       pseudo-elements. */
+    --acc-rail-scrollbar-width: 6px;
+    /* Width of an open column under mode="natural". `fill` ignores this and splits
+       the available width instead. */
+    --acc-col-width: 230px;
+    /* Floor for a column under mode="fill", so N open columns degrade to a
+       horizontal scroll rather than shrinking into unreadable slivers. */
+    --acc-col-min-width: 150px;
+    /* Accent stripe marking the active rail button. */
+    --acc-rail-marker-width: 2px;
+    /* Grab width of a splitter, centred on the boundary it moves. Wider than the
+       1px line it paints, because a 1px pointer target is a usability defect. */
+    --acc-splitter-hit: 7px;
+    /* Flex order for consumer children that are not panels. Must sort after every
+       panel (whose orders run 1..N) and before the filler. */
+    --acc-extra-order: 9998;
+    /* Flex order for the trailing filler. Any value above the largest panel count a
+       group will realistically hold; the filler must sort after every column. */
+    --acc-filler-order: 9999;
+
+    /* Left offset added per nesting level (vertical orientation). One value, applied
+       to the nested GROUP rather than to each header, so a sub-tree indents as a unit. */
+    --acc-indent: 14px;
+
+    /* ── Chrome metrics ───────────────────────────────────────────────────
+     Every size, gap and hit box is a token because `data-density` rescales the dock by
+     overriding tokens; a hard-coded px would force a duplicate rule to reach it. */
+
+    /* Inline gap inside an activator, between glyph, label and badge. */
+    --acc-gap: 5px;
+    /* Gap between the parts of a header ROW (activator ↔ tail) and between
+       consumer action slots — one step tighter than --acc-gap because those
+       parts are already separated by their own padding. */
+    --acc-gap-sm: 4px;
+    /* Gap between adjacent icon BUTTONS. Tighter again: each carries a 20px hit box around a
+     12-13px glyph, so the visual gap is already wider than declared. */
+    --acc-gap-xs: 2px;
+
+    /* Chevron and close glyph. One token: they are the same visual weight and
+       must stay the same size or the header reads lopsided. */
+    --acc-icon-size: 12px;
+    /* Pin glyph, 1px larger than `--acc-icon-size`: its ink sits inside a taller, narrower
+     silhouette than the chevron's, so matching numbers would read as a smaller pin. */
+    --acc-pin-size: 13px;
+    /* Pin marker on a rail button. Smaller than --acc-pin-size because there it
+       is a status dot, not a control — it is not clickable on the rail. */
+    --acc-rail-pin-size: 11px;
+    /* Hit box of the pin/close buttons. Larger than the glyph so the target is
+       forgiving; must stay <= --acc-header-height or the header row grows. */
+    --acc-btn-size: 20px;
+    --acc-btn-radius: 3px;
+
+    /* Count badge. Its line-height is what sets the pill's height, so it is a
+       token in its own right rather than a multiple of the font size. */
+    /* State-dot diameter. Smaller than the count pill's line box: it must read as
+       a status light beside the label, not compete with it for the eye. */
+    --acc-badge-dot-size: 7px;
+    /* Severity colours, deliberately NOT all `--acc-accent` — a dot that is always the accent
+     cannot distinguish "done" from "broken". `info` aliases it so a themed dock stays coherent. */
+    --acc-badge-success: #10b981;
+    --acc-badge-warning: #f59e0b;
+    --acc-badge-danger: #ef4444;
+    /* Resolved per-severity by the [data-badge] rules; this is the fallback for a
+       dot rendered with no recognised severity. */
+    --acc-badge-color: var(--acc-text-muted);
+
+    --acc-badge-size: 10px;
+    --acc-badge-pad-x: 5px;
+    --acc-badge-line: 15px;
+    /* Any radius at or above half the pill's height rounds the ends fully; 999px
+       is the idiomatic "never think about it again" value. */
+    --acc-pill-radius: 999px;
+
+    /* Block padding of a rail button — the vertical rhythm of the rail strip. */
+    --acc-rail-btn-pad-block: 9px;
+    /* Cap on a ROTATED rail label's length before it ellipses. Expressed on the
+       label's own inline axis (see .acc-rail-label), so it is a length along the
+       rail, not a width. */
+    --acc-rail-label-max: 190px;
+    /* Trailing padding of a column title bar. Tighter than --acc-header-pad-x
+       because the tail that sits there is icon buttons, which carry their own
+       padding around the glyph. */
+    --acc-col-bar-pad-end: 4px;
+
+    /* Chrome transitions. ZERO by default: they fire on every hover and open. 0ms is inert, so
+         the declarations stay. See DESIGN_NOTES.md § src/styles.css:170. */
+    --acc-duration: 0ms;
+
+    /* Focus ring as tokens because five controls draw the same one, and five copies of a
+     visual decision is five places to update and four to miss. */
+    --acc-focus-ring-width: 1px;
+    /* NEGATIVE by default: every control drawing this ring sits flush inside tight chrome,
+     where an outset ring would be clipped. Controls with room override locally. */
+    --acc-focus-ring-offset: -2px;
+    /* Open/close GEOMETRY, separate from `--acc-duration`: a box travelling a column width in
+     140ms reads as a jump. Matches collapsible's `--cl-animation-duration`. */
+    --acc-open-duration: 180ms;
+  }
+
+  /* ── Density ────────────────────────────────────────────────────────────
+     `comfortable` IS the :root block above; `compact` is a pure token override (~0.78 scale).
+     See DESIGN_NOTES.md § src/styles.css:205. */
+  /* `.acc-flyout-host` is included because a flyout is Portal'd to <body> and escapes the
+   group's token scope, so a compact dock would otherwise render comfortable flyouts. */
+  :is(.acc-group, .acc-flyout-host)[data-density='compact'] {
+    --acc-header-height: 20px;
+    --acc-header-pad-x: 6px;
+    --acc-content-pad: 6px;
+    --acc-card-gap: 6px;
+    /* 11px is the floor: below it UI text stops being comfortably readable, so
+       the type scales less than the boxes around it. */
+    --acc-title-size: 11px;
+
+    --acc-rail-width: 32px;
+    --acc-rail-label-max: 150px;
+    --acc-rail-btn-pad-block: 6px;
+    --acc-indent: 10px;
+
+    /* EXCEPTION — the splitter is a POINTER TARGET, not chrome. Scaling it with everything
+     else would make a dense dock harder to drive; it gives up 1px and no more. */
+    --acc-splitter-hit: 6px;
+
+    --acc-gap: 4px;
+    --acc-gap-sm: 3px;
+    --acc-gap-xs: 1px;
+
+    --acc-icon-size: 11px;
+    --acc-pin-size: 12px;
+    --acc-rail-pin-size: 10px;
+    /* Still clears the 11px glyph and still fits inside the 20px header. */
+    --acc-btn-size: 16px;
+
+    --acc-badge-size: 9px;
+    --acc-badge-pad-x: 4px;
+    --acc-badge-line: 13px;
+
+    --acc-col-bar-pad-end: 3px;
+
+    /* NOT overridden: the column widths. A column is sized to the CONSUMER'S content, not to
+     the chrome. Same for colour and duration — density is a scale, not a theme. */
+  }
+}

@@ -1,0 +1,229 @@
+/* ── Group ──────────────────────────────────────────────────────────────── */
+
+@layer cujuju-defaults {
+  .acc-group {
+    /* Private (leading `_`): derived from `--acc-splitter-hit`, group-scoped, never a host
+       input. Every splitter offset and the animated clip margin read it. */
+    --_acc-splitter-overhang: calc(var(--acc-splitter-hit) / 2);
+  }
+}
+
+.acc-group {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  background: var(--acc-bg);
+  border: 1px solid var(--acc-border);
+  border-radius: var(--acc-radius);
+  overflow: hidden;
+  color: var(--acc-text);
+}
+
+.acc-group[data-orientation='horizontal'] {
+  flex-direction: row;
+}
+
+/* Rail docked right: mirror the main axis and the rest follows. `order` values are
+   unchanged, so a column still emerges from its own button. One declaration, not a
+   second layout. */
+.acc-group[data-orientation='horizontal'][data-rail-side='right'] {
+  flex-direction: row-reverse;
+}
+
+/* RTL — `railSide` is PHYSICAL: it names a screen edge. `flex-direction` is not, so the two
+   keywords invert under `:dir(rtl)`. See DESIGN_NOTES.md § src/styles.css:300. */
+.acc-group[data-orientation='horizontal'][data-rail-side='left']:dir(rtl) {
+  flex-direction: row-reverse;
+}
+
+.acc-group[data-orientation='horizontal'][data-rail-side='right']:dir(rtl) {
+  flex-direction: row;
+}
+
+/* A nested group is not a separate card — it is content INSIDE a panel. Drop the
+   chrome so the hierarchy reads as one dock, and indent the whole sub-tree. */
+.acc-group .acc-group {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+/* LOGICAL, not physical: a tree indents away from the edge the reader starts at, so in
+   RTL the sub-tree steps in from the right. */
+.acc-group[data-orientation='vertical'] .acc-group[data-orientation='vertical'] {
+  padding-inline-start: var(--acc-indent);
+}
+
+/* Fill mode: a nested group must consume the parent panel's remaining space rather
+   than its own content size, or the inner accordion cannot flex. */
+.acc-content > .acc-group[data-mode='fill'] {
+  flex: 1 1 0;
+  min-height: 0;
+  height: auto;
+}
+
+/* ── Filler ─────────────────────────────────────────────────────────────── */
+
+/* Fill mode: the filler soaks up leftover space only when nothing is open, so a
+   collapsed dock stacks its headers at the start. */
+/* Panels carry explicit `order` 1..N, and an element with none sits at 0 — which promoted
+   every non-panel child to the FRONT. See DESIGN_NOTES.md § src/styles.css:352. */
+.acc-group > *:not(.acc-panel):not(.acc-rail):not(.acc-filler) {
+  order: var(--acc-extra-order);
+}
+
+.acc-filler {
+  flex: 0 0 0;
+  /* Open columns carry `order: openIndex + 1`, so a filler left at 0 would land between the
+   rail and the first column. It must sort after any column. */
+  order: var(--acc-filler-order);
+}
+
+.acc-group[data-mode='fill']:not(:has(> .acc-panel[data-open='true'])) > .acc-filler {
+  flex: 1 1 auto;
+}
+
+/* Vertical + natural is content-height; the consumer owns the scroll container, so
+   there is nothing for a filler to do. */
+.acc-group[data-orientation='vertical'][data-mode='natural'] > .acc-filler {
+  display: none;
+}
+
+/* Horizontal + natural: columns are a fixed width, so the filler is what stops the
+   last column from being stretched across the leftover width. */
+.acc-group[data-orientation='horizontal'][data-mode='natural'] > .acc-filler {
+  flex: 1 1 auto;
+}
+
+/* ── Rail (horizontal orientation only) ─────────────────────────────────── */
+
+.acc-rail {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  flex: 0 0 auto;
+  /* Before the columns regardless of DOM position. See DESIGN_NOTES.md § src/styles.css:399. */
+  order: -1;
+  width: var(--acc-rail-width);
+  background: var(--acc-header-bg);
+  overflow-y: auto;
+  overflow-x: hidden;
+  /* A 40px strip cannot afford a full-width scrollbar — it lands on the rotated labels.
+   `scrollbar-width` INHERITS, so a host page's fat scrollbar reaches in unless overridden. */
+  scrollbar-width: thin;
+}
+
+.acc-rail::-webkit-scrollbar {
+  width: var(--acc-rail-scrollbar-width);
+}
+
+.acc-rail::-webkit-scrollbar-thumb {
+  /* The inherited page style insets its thumb with a 3px transparent border, which
+     on a 6px track leaves nothing visible. Reset to a plain thumb. */
+  border: 0;
+  border-radius: var(--acc-pill-radius);
+}
+
+/* The rail's edge faces the columns, so which physical side it lives on flips with
+   the dock side. */
+/* STAYS PHYSICAL. The rail does not move under RTL, so the edge facing the columns
+   is the same physical edge either way. */
+.acc-group[data-rail-side='left'] > .acc-rail {
+  border-right: 1px solid var(--acc-border);
+}
+
+.acc-group[data-rail-side='right'] > .acc-rail {
+  border-left: 1px solid var(--acc-border);
+}
+
+.acc-rail-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--acc-gap);
+  flex: 0 0 auto;
+  width: 100%;
+  padding-block: var(--acc-rail-btn-pad-block);
+  padding-inline: 0;
+  border: 0;
+  /* THE RAIL BUTTON IS SQUARE, ALWAYS — stated, never inherited. The open marker is an inset
+     box-shadow, which follows the radius. See DESIGN_NOTES.md § src/styles.css:453. */
+  border-radius: 0;
+  background: transparent;
+  color: var(--acc-text-muted);
+  font: inherit;
+  cursor: pointer;
+  transition: background var(--acc-duration) ease, color var(--acc-duration) ease;
+}
+
+.acc-rail-btn:hover {
+  background: var(--acc-header-bg-hover);
+  color: var(--acc-text);
+}
+
+.acc-rail-btn[data-open='true'] {
+  background: var(--acc-header-bg-open);
+  color: var(--acc-text);
+}
+
+/* An inset shadow marks active state without shifting the label; changing its sign flips the edge. See DESIGN_NOTES.md § src/styles.css:481. */
+/* STAYS PHYSICAL, and cannot be otherwise: `box-shadow` offsets have no logical spelling.
+   The sign comes from `data-rail-side`, which RTL does not flip. */
+.acc-group[data-rail-side='left'] .acc-rail-btn[data-open='true'] {
+  box-shadow: inset var(--acc-rail-marker-width) 0 0 var(--acc-accent);
+}
+
+.acc-group[data-rail-side='right'] .acc-rail-btn[data-open='true'] {
+  box-shadow: inset calc(-1 * var(--acc-rail-marker-width)) 0 0 var(--acc-accent);
+}
+
+.acc-rail-btn:focus {
+  outline: none;
+}
+
+.acc-rail-btn:focus-visible {
+  outline: var(--acc-focus-ring-width) solid var(--acc-accent);
+  outline-offset: var(--acc-focus-ring-offset);
+}
+
+.acc-rail-label {
+  /* Rotated label, reading top-to-bottom — Visual Studio's auto-hide strip. Icon-only was
+   rejected: it needs an icon per panel, which the consumer may not have. */
+  writing-mode: vertical-rl;
+  font-size: var(--acc-title-size);
+  font-weight: var(--acc-title-weight);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  /* The cap is on the LABEL'S OWN inline axis, already turned vertical by `writing-mode`, so it says what it means and survives re-rotation. See DESIGN_NOTES.md § src/styles.css:517. */
+  max-inline-size: var(--acc-rail-label-max);
+}
+
+.acc-rail-icon {
+  display: inline-flex;
+}
+
+.acc-rail-count {
+  /* Held upright inside the rotated button — a rotated number is unreadable at a
+     glance, and the count exists to be glanced at. */
+  writing-mode: horizontal-tb;
+  font-size: var(--acc-badge-size);
+  font-variant-numeric: tabular-nums;
+  color: var(--acc-text-muted);
+  background: rgba(255, 255, 255, 0.07);
+  border-radius: var(--acc-pill-radius);
+  padding-block: 0;
+  padding-inline: var(--acc-badge-pad-x);
+  line-height: var(--acc-badge-line);
+}
+
+.acc-rail-pin {
+  display: inline-flex;
+  color: var(--acc-accent);
+}
+
+.acc-rail-pin .acc-pin-icon {
+  width: var(--acc-rail-pin-size);
+  height: var(--acc-rail-pin-size);
+}

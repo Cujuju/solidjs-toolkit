@@ -1,0 +1,98 @@
+/* ── Open/close motion (opt-in) ─────────────────────────────────────────── */
+
+/* Everything below is gated on `data-animated="true"` (default false), so an un-opted-in
+   group is unchanged. See DESIGN_NOTES.md § src/styles.css:1086. */
+
+/* Horizontal panels animate lengths: `flex-basis` in natural mode, `flex-grow` and `min-width` in fill mode. See DESIGN_NOTES.md § src/styles.css:1104. */
+.acc-group[data-animated='true'][data-orientation='horizontal'] > .acc-panel[data-open='true'] {
+  transition:
+    flex-basis var(--acc-open-duration) ease,
+    flex-grow var(--acc-open-duration) ease,
+    min-width var(--acc-open-duration) ease;
+  /* Stops the content reflowing while the column is narrower than its content. `clip`, not
+     `hidden`. See DESIGN_NOTES.md § src/styles.css:1115. */
+  overflow: clip;
+  overflow-clip-margin: var(--_acc-splitter-overhang);
+}
+
+/* The other end of the transition. See DESIGN_NOTES.md § src/styles.css:1129. */
+@starting-style {
+  .acc-group[data-animated='true'][data-orientation='horizontal'] > .acc-panel[data-open='true'] {
+    flex-basis: 0;
+    flex-grow: 0;
+    min-width: 0;
+  }
+}
+
+/* The "do not reflow while growing" floor, applied to the panel's children. `fill` ONLY.
+   See DESIGN_NOTES.md § src/styles.css:1144. */
+.acc-group[data-animated='true'][data-orientation='horizontal'][data-mode='fill']
+  > .acc-panel
+  > .acc-col-bar,
+.acc-group[data-animated='true'][data-orientation='horizontal'][data-mode='fill']
+  > .acc-panel
+  > .acc-content {
+  /* The floor is the column's OUTER width, so it must be measured the same way — asserted
+   locally, because getting it wrong silently clips the content while animation is on. */
+  box-sizing: border-box;
+  min-width: var(--acc-col-min-width);
+}
+
+/* Closing is unanimated because a closed panel’s flex order would move it to the rail before shrinking. See DESIGN_NOTES.md § src/styles.css:1174. */
+
+/* ── vertical + natural: wipe the content open ──
+   The panel is the grid container and the content row travels 0fr → 1fr.
+   See DESIGN_NOTES.md § src/styles.css:1182. */
+@supports (grid-template-rows: 0fr) {
+  .acc-group[data-animated='true'][data-orientation='vertical'][data-mode='natural']
+    > .acc-panel {
+    display: grid;
+    grid-template-rows: auto 0fr;
+    transition: grid-template-rows var(--acc-open-duration) ease;
+  }
+
+  .acc-group[data-animated='true'][data-orientation='vertical'][data-mode='natural']
+    > .acc-panel[data-open='true'] {
+    grid-template-rows: auto 1fr;
+  }
+
+  /* The collapsed content stays in the BOX TREE so the row can interpolate. `visibility:
+     hidden` INTERPOLATES where `display: none` did not. See DESIGN_NOTES.md § src/styles.css:1204. */
+  .acc-group[data-animated='true'][data-orientation='vertical'][data-mode='natural']
+    > .acc-panel
+    > .acc-content[hidden] {
+    display: block !important;
+    visibility: hidden;
+  }
+
+  .acc-group[data-animated='true'][data-orientation='vertical'][data-mode='natural']
+    > .acc-panel
+    > .acc-content {
+    transition: visibility var(--acc-open-duration);
+    /* Natural content needs clipping only during the wipe; at rest it has nothing to scroll. See DESIGN_NOTES.md § src/styles.css:1232. */
+    overflow: hidden;
+  }
+}
+
+/* ── vertical + fill: not animated ──
+   `flex-basis` steps rather than interpolates, so a transition would pop. See
+   DESIGN_NOTES.md § src/styles.css:1241. */
+
+/* NOT doable from CSS alone: both gaps need AccordionPanel.tsx, which is owned elsewhere.
+   See DESIGN_NOTES.md § src/styles.css:1261. */
+
+@media (prefers-reduced-motion: reduce) {
+  .acc-chevron,
+  .acc-pin,
+  .acc-pin-icon,
+  .acc-header-row,
+  .acc-rail-btn {
+    transition: none !important;
+  }
+
+  /* Reduced motion overrides geometric animation so the dock appears at rest. See DESIGN_NOTES.md § src/styles.css:1286. */
+  .acc-group[data-animated='true'] > .acc-panel,
+  .acc-group[data-animated='true'] > .acc-panel > .acc-content {
+    transition: none !important;
+  }
+}

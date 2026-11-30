@@ -1,0 +1,210 @@
+/* ── Badge ──────────────────────────────────────────────────────────────── */
+
+/* A state DOT, not a count: it answers "does this need me?", and a panel routinely has
+   an urgent state with a count of zero. */
+.acc-badge {
+  flex: 0 0 auto;
+  width: var(--acc-badge-dot-size);
+  height: var(--acc-badge-dot-size);
+  border-radius: var(--acc-pill-radius);
+  background: var(--acc-badge-color);
+}
+
+/* Severity is a closed set of named tokens, not a free colour prop: a dock whose panels
+   each invented their own amber stops communicating urgency. Brand colour goes in `accent`. */
+@layer cujuju-defaults {
+  .acc-badge[data-badge='info'] {
+    --acc-badge-color: var(--acc-accent);
+  }
+
+  .acc-badge[data-badge='success'] {
+    --acc-badge-color: var(--acc-badge-success);
+  }
+
+  .acc-badge[data-badge='warning'] {
+    --acc-badge-color: var(--acc-badge-warning);
+  }
+
+  .acc-badge[data-badge='danger'] {
+    --acc-badge-color: var(--acc-badge-danger);
+  }
+}
+
+.acc-header-tail {
+  display: flex;
+  align-items: center;
+  gap: var(--acc-gap-xs);
+  flex: 0 0 auto;
+  /* Already logical, and correctly so: the tail is pushed to the END of the
+     reading order, which is the left edge in RTL. */
+  margin-inline-start: auto;
+}
+
+.acc-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--acc-gap-sm);
+}
+
+/* ── Column title bar (horizontal) ──────────────────────────────────────── */
+
+/* EVERYTHING PINNED: the rail serves no panels, so it takes no space rather than leaving a dead 40px strip. See DESIGN_NOTES.md § src/styles.css:884. */
+.acc-rail[data-rail-empty='true'] {
+  width: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+}
+
+.acc-col-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--acc-gap);
+  flex: 0 0 auto;
+  min-height: var(--acc-header-height);
+  /* LOGICAL, and asymmetric: the wide pad is where the TITLE starts, the tight one where the
+   icons sit. Both are reading order, so under RTL the pair swaps. */
+  padding-block: 0;
+  padding-inline: var(--acc-header-pad-x) var(--acc-col-bar-pad-end);
+  background: var(--acc-header-bg-open);
+  border-bottom: 1px solid var(--acc-border);
+}
+
+/* The column title bar's activator — collapses a docked column back to a rail button while it stays pinned. See DESIGN_NOTES.md § src/styles.css:913. */
+.acc-col-activator {
+  display: flex;
+  align-items: center;
+  gap: var(--acc-gap);
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.acc-col-activator:hover {
+  color: var(--acc-text);
+}
+
+.acc-col-activator:focus {
+  outline: none;
+}
+
+.acc-col-activator:focus-visible {
+  outline: var(--acc-focus-ring-width) solid var(--acc-accent);
+  outline-offset: var(--acc-focus-ring-offset);
+}
+
+/* ── Pin + close ────────────────────────────────────────────────────────── */
+
+.acc-pin,
+.acc-close,
+.acc-tearoff {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--acc-btn-size);
+  height: var(--acc-btn-size);
+  padding: 0;
+  border: 0;
+  border-radius: var(--acc-btn-radius);
+  background: transparent;
+  color: var(--acc-text-muted);
+  cursor: pointer;
+  transition: opacity var(--acc-duration) ease, color var(--acc-duration) ease;
+}
+
+.acc-pin {
+  /* Hidden until the row is hovered or the pin is engaged. A pin on every header at all
+   times turns the dock into a wall of icons. */
+  opacity: 0;
+}
+
+.acc-header-row:hover .acc-pin,
+.acc-col-bar:hover .acc-pin,
+.acc-pin:focus-visible,
+.acc-pin[aria-pressed='true'] {
+  opacity: 1;
+}
+
+.acc-pin:hover,
+.acc-close:hover,
+.acc-tearoff:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--acc-text);
+}
+
+.acc-pin[aria-pressed='true'] {
+  color: var(--acc-accent);
+}
+
+.acc-pin:focus-visible,
+.acc-close:focus-visible,
+.acc-tearoff:focus-visible {
+  outline: var(--acc-focus-ring-width) solid var(--acc-accent);
+  /* A tighter inset than the shared default: these are small square icon buttons packed into
+   a title bar, so `-2px` eats most of the glyph. */
+  outline-offset: -1px;
+}
+
+.acc-pin-icon {
+  width: var(--acc-pin-size);
+  height: var(--acc-pin-size);
+}
+
+/* NO ROTATION. The two states are two Lucide glyphs (`pin` / `pin-off`), so the 45° tilt
+   that stood in for "unpinned" would rotate a correct icon into a crooked one. */
+
+/* Torn-off state is persistent and consequential — the panel is in another
+   window — so unlike the pin it stays lit without needing hover to be legible. */
+.acc-tearoff[aria-pressed='true'] {
+  color: var(--acc-accent);
+}
+
+.acc-close-icon {
+  width: var(--acc-icon-size);
+  height: var(--acc-icon-size);
+}
+
+/* ── Content ────────────────────────────────────────────────────────────── */
+
+/* `.acc-flyout-host` IS a panel's content box in a Portal'd overlay. Widened here so the two
+   renderings cannot drift. See DESIGN_NOTES.md § src/styles.css:1024. */
+.acc-content,
+.acc-flyout-host {
+  min-height: 0;
+  min-width: 0;
+  padding: var(--acc-content-pad);
+  /* Listed here rather than only on `.acc-content` for the reason the pairing exists: a
+   flown-out panel must be indistinguishable from the docked one. */
+  background: var(--acc-content-bg);
+  overflow: auto;
+}
+
+/* Fill mode needs the content box to be a flex parent. See DESIGN_NOTES.md § src/styles.css:1050. */
+.acc-group[data-mode='fill'] .acc-content:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+}
+
+/* Horizontal columns are always full-height regardless of mode. */
+.acc-group[data-orientation='horizontal'] > .acc-panel > .acc-content:not([hidden]) {
+  flex: 1 1 auto;
+}
+
+/* Belt and suspenders: the guards above are the root fix; this makes a collapsed panel
+   unpaintable even if a future rule sets `display` without one. */
+.acc-content[hidden] {
+  display: none !important;
+}
+
+/* A nested group supplies its own padding via the indent, so the panel wrapping
+   it should not double up. */
+.acc-content:has(> .acc-group) {
+  padding: 0;
+}

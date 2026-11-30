@@ -27,7 +27,8 @@
     "!src/__tests__"
   ],
   "sideEffects": [
-    "./src/styles.css"
+    "./src/styles.css",
+    "./src/styles/*.css"
   ],
   "license": "MIT",
   "author": "Cujuju",
