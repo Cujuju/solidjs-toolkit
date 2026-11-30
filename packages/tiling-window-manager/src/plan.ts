@@ -1,4 +1,4 @@
-import { computeTileLayout, minimumSize, type LayoutRect, type TileLayout, type TileLayoutOptions, type TileSize } from './layout.js';
+import { computeTileLayout, minimumSize, slotRects, type LayoutRect, type TileLayout, type TileLayoutOptions, type TileSize } from './layout.js';
 import { addToTabs, dock, insertTile, swapTiles } from './tileEdits.js';
 import {
   dropZoneAt, EVEN_SPLIT_PARTS, findSlot, slotIds, slotKey, splitAxis, UNIT_SHARE,
@@ -78,7 +78,14 @@ function othersKeepRects(targetSlot: TileSlot, before: TileLayout, after: TileLa
 export function planReflow(
   root: TileNode, insertedId: string, targetId: string, side: DockSide, size: TileSize, options: TileLayoutOptions, growHeight: boolean,
 ): InsertionPlan {
-  const target = computeTileLayout(root, size, options).tiles.get(targetId);
+  return planReflowInLayout(root, insertedId, targetId, side, size, options, growHeight, computeTileLayout(root, size, options));
+}
+
+function planReflowInLayout(
+  root: TileNode, insertedId: string, targetId: string, side: DockSide, size: TileSize, options: TileLayoutOptions, growHeight: boolean,
+  before: TileLayout,
+): InsertionPlan {
+  const target = before.tiles.get(targetId);
   const unavailable = (reason: string): InsertionPlan => ({ valid: false, reason, rect: target ?? { x: 0, y: 0, ...size } });
   if (!target || findSlot(root, insertedId)) return unavailable(UNAVAILABLE);
   const next = insertTile(root, insertedId, targetId, side);
@@ -98,7 +105,13 @@ export function planTab(
   root: TileNode, insertedId: string, targetId: string, size: TileSize, options: TileLayoutOptions,
   mode: PlacementMode = 'preserve', growHeight = false,
 ): InsertionPlan {
-  const before = computeTileLayout(root, size, options);
+  return planTabInLayout(root, insertedId, targetId, size, options, mode, growHeight, computeTileLayout(root, size, options));
+}
+
+function planTabInLayout(
+  root: TileNode, insertedId: string, targetId: string, size: TileSize, options: TileLayoutOptions,
+  mode: PlacementMode, growHeight: boolean, before: TileLayout,
+): InsertionPlan {
   const location = findSlot(root, targetId);
   const target = before.tiles.get(targetId);
   const unavailable = (reason: string): InsertionPlan => ({ valid: false, reason, rect: target ?? { x: 0, y: 0, ...size } });
@@ -154,4 +167,65 @@ export function tileHitAt(tiles: ReadonlyMap<string, LayoutRect>, x: number, y: 
     return zone ? { targetId: id, zone, rect } : null;
   }
   return null;
+}
+
+export interface PlacementTarget extends TileHit {
+  plan: InsertionPlan;
+  available: ReadonlySet<DropZone>;
+}
+
+export interface PlacementPlanningOptions {
+  mode?: PlacementMode;
+  growHeight?: boolean;
+  /** Supplies the tree and size the placement will edit. */
+  prepare?: (targetId: string) => { root: TileNode; size: TileSize };
+}
+
+/** Hit-tests the shown slots and plans the selected zone and its alternatives on the tree being edited. */
+export function planPlacementAt(
+  root: TileNode, insertedId: string, size: TileSize, options: TileLayoutOptions,
+  point: { x: number; y: number }, zones: readonly DropZone[], settings?: PlacementPlanningOptions,
+): PlacementTarget | null {
+  if (!zones.length) return null;
+  const shown = computeTileLayout(root, size, options);
+  const hit = tileHitAt(slotRects(shown), point.x, point.y, zones);
+  if (!hit) return null;
+
+  const planFor = placementPlanner(root, insertedId, size, options, hit.targetId, settings, shown);
+  const plan = planFor(hit.zone);
+  const available = new Set<DropZone>();
+  for (const zone of new Set(zones)) {
+    if ((zone === hit.zone ? plan : planFor(zone)).valid) available.add(zone);
+  }
+  return { ...hit, plan, available };
+}
+
+export function planPlacementForTarget(
+  root: TileNode, insertedId: string, size: TileSize, options: TileLayoutOptions,
+  targetId: string, zone: DropZone, settings?: PlacementPlanningOptions,
+): InsertionPlan {
+  return placementPlanner(root, insertedId, size, options, targetId, settings)(zone);
+}
+
+function placementPlanner(
+  root: TileNode, insertedId: string, size: TileSize, options: TileLayoutOptions, targetId: string,
+  { mode = 'preserve', growHeight = false, prepare }: PlacementPlanningOptions = {}, shown?: TileLayout,
+): (zone: DropZone) => InsertionPlan {
+  const prepared = prepare?.(targetId);
+  const editRoot = prepared?.root ?? root;
+  const editSize = prepared?.size ?? size;
+  const before = shown && editRoot === root && editSize.width === size.width && editSize.height === size.height
+    ? shown : computeTileLayout(editRoot, editSize, options);
+  const target = before.slots.find(({ slot }) => slotIds(slot).includes(targetId));
+  if (target?.collapsed) {
+    const blocked: InsertionPlan = { valid: false, reason: 'Expand this panel before placing here', rect: target.rect };
+    return () => blocked;
+  }
+
+  return (zone) => {
+    if (zone === 'center') return planTabInLayout(editRoot, insertedId, targetId, editSize, options, mode, growHeight, before);
+    return mode === 'reflow'
+      ? planReflowInLayout(editRoot, insertedId, targetId, zone, editSize, options, growHeight, before)
+      : planInsertion(editRoot, insertedId, targetId, zone, editSize, options, before);
+  };
 }
