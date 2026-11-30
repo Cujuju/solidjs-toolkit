@@ -1,5 +1,5 @@
-import { createEffect, createSignal, For, on, onCleanup, Show, untrack, type JSX } from 'solid-js';
-import { DOCK_THRESHOLD_PX } from './createDockGesture.js';
+import { createEffect, createMemo, createSignal, For, on, onCleanup, Show, untrack, type Accessor, type JSX } from 'solid-js';
+import { createTabDrag, type TabStripDragOptions } from './_internal/createTabDrag.js';
 import { planTabFold, tabShowsName, type TabFold, type TabWidths } from './tabStripFold.js';
 import type { TileContext } from './tileContext.js';
 
@@ -7,7 +7,17 @@ import type { TileContext } from './tileContext.js';
 const ICON_NAME_GAP_PX = 6;
 /** Width the More tabs button takes before it has been measured; matches `.twm-tab-more` in styles.css. */
 const MORE_BUTTON_PX = 24;
-const PRIMARY_BUTTON = 0;
+
+export interface TabStripMoreControls {
+  ids: Accessor<readonly string[]>;
+  activeId: Accessor<string | undefined>;
+  open: Accessor<boolean>;
+  toggle: () => void;
+  close: () => void;
+  select: (id: string) => void;
+  /** The tablist's visual bounds, for positioning the menu. */
+  anchor: () => DOMRect | undefined;
+}
 
 export interface TabStripProps {
   tile: TileContext;
@@ -15,27 +25,45 @@ export interface TabStripProps {
   /** With icons, names fold away (inactive first) when the strip runs out of room. */
   icon?: (id: string) => JSX.Element;
   class?: string;
+  /** Width available from the host. Null keeps all names visible. */
+  room?: Accessor<number | null>;
+  /** Controls after the tablist. Their layout width counts toward folding. */
+  trailing?: () => JSX.Element;
+  listProps?: Pick<JSX.HTMLAttributes<HTMLDivElement>, 'class' | 'aria-label'>;
+  tabProps?: (id: string) => Pick<JSX.ButtonHTMLAttributes<HTMLButtonElement>, 'id' | 'class' | 'aria-controls'>;
+  /** Wraps the icon and label inside the tab button. */
+  wrapTab?: (id: string, showName: Accessor<boolean>, content: JSX.Element) => JSX.Element;
+  more?: {
+    /** Trigger width in pixels, including while the trigger is absent. */
+    width: (strip: HTMLElement) => number;
+    /** Renders the More control and owns dismissal of its menu. */
+    render: (controls: TabStripMoreControls) => JSX.Element;
+  };
+  drag?: TabStripDragOptions;
+  scrollActiveTab?: boolean;
 }
 
 /** The tabs of a tile's group, for its header: click or arrow keys select, drag along reorders, drag off docks. */
 export function TabStrip(props: TabStripProps) {
   let strip: HTMLDivElement | undefined;
   let list: HTMLDivElement | undefined;
+  let trailing: HTMLDivElement | undefined;
   const buttons = new Map<string, { button: HTMLElement; name: HTMLElement }>();
   const [widths, setWidths] = createSignal<{ room: number | null; tabs: TabWidths[]; trailing: number; more: number } | null>(null);
   const [fold, setFold] = createSignal<TabFold>('full');
   const [scrolls, setScrolls] = createSignal(false);
   const [menu, setMenu] = createSignal(false);
-  /** The order shown while a tab is dragged along the strip; committed on release. */
-  const [order, setOrder] = createSignal<string[] | null>(null);
-  const [draggedId, setDraggedId] = createSignal<string | null>(null);
   let moreButton: HTMLButtonElement | undefined;
   let menuEl: HTMLDivElement | undefined;
-  let suppressClick = false;
 
   const group = () => props.tile.tabs();
-  const ids = () => order() ?? group()?.ids ?? [];
-  const activeId = () => { const g = group(); return g ? g.ids[g.active] : undefined; };
+  const { ids, draggedId, press, consumeClick } = createTabDrag({
+    group,
+    list: () => list,
+    button: (id) => buttons.get(id)?.button,
+    options: () => props.drag,
+  });
+  const activeId = createMemo(() => { const g = group(); return g ? g.ids[g.active] : undefined; });
 
   const measure = () => {
     if (!strip || !list || !props.icon) return;
@@ -47,20 +75,44 @@ export function TabStrip(props: TabStripProps) {
       const compact = el.button.offsetWidth - el.name.offsetWidth - (tabShowsName(showing, active) ? ICON_NAME_GAP_PX : 0);
       return [{ compact, full: compact + ICON_NAME_GAP_PX + el.name.scrollWidth, active }];
     });
-    const room = strip.clientWidth || null;
-    setWidths({ room, tabs, trailing: parseFloat(getComputedStyle(list).paddingInlineEnd) || 0, more: moreButton?.offsetWidth || MORE_BUTTON_PX });
+    const corner = parseFloat(getComputedStyle(list).paddingInlineEnd) || 0;
+    setWidths({
+      room: strip.clientWidth || null,
+      tabs,
+      trailing: corner + (trailing?.offsetWidth ?? 0),
+      more: props.more ? props.more.width(strip) : moreButton?.offsetWidth || MORE_BUTTON_PX,
+    });
     setScrolls(list.scrollWidth > list.clientWidth);
   };
   const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : undefined;
-  onCleanup(() => observer?.disconnect());
+  onCleanup(() => {
+    observer?.disconnect();
+    strip = list = trailing = undefined;
+  });
+  let measureQueued = false;
+  const scheduleMeasure = () => {
+    if (measureQueued) return;
+    measureQueued = true;
+    queueMicrotask(() => {
+      measureQueued = false;
+      measure();
+    });
+  };
   createEffect(() => {
     const measured = widths();
-    setFold(measured ? planTabFold({ room: measured.room, tabs: measured.tabs, trailing: measured.trailing, foldControl: measured.more, previous: untrack(fold) }) : 'full');
+    const room = props.room ? props.room() : measured?.room ?? null;
+    setFold(measured ? planTabFold({ room, tabs: measured.tabs, trailing: measured.trailing, foldControl: measured.more, previous: untrack(fold) }) : 'full');
   });
-  createEffect(() => { activeId(); queueMicrotask(measure); });
+  createEffect(on(group, scheduleMeasure));
+  createEffect(() => {
+    const id = activeId();
+    if (id !== undefined && props.scrollActiveTab) {
+      queueMicrotask(() => buttons.get(id)?.button.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }));
+    }
+  });
   // A press outside the open menu closes it.
   createEffect(() => {
-    if (!menu()) return;
+    if (props.more || !menu()) return;
     const close = (event: PointerEvent) => {
       const target = event.target as Node;
       if (!menuEl?.contains(target) && !moreButton?.contains(target)) setMenu(false);
@@ -77,115 +129,101 @@ export function TabStrip(props: TabStripProps) {
   }, { defer: true }));
   onCleanup(() => reportMenu?.(false));
 
-  const select = (index: number) => {
+  const select = (id: string) => {
     const g = group();
-    const id = g?.ids[index];
-    // A stale index (the group changed since the press) selects nothing.
-    if (!g || id === undefined) return;
+    const index = g?.ids.indexOf(id) ?? -1;
+    if (!g || index < 0) return;
+    const workspace = strip?.closest('.twm');
     g.select(index);
-    // Selecting hides this strip's tile: hand focus to the strip in the tile now shown.
-    const shown = [...(strip?.closest('.twm')?.querySelectorAll<HTMLElement>('.twm-tile') ?? [])]
+    // Selection can unmount this strip, so locate the workspace before selecting.
+    const shown = [...(workspace?.querySelectorAll<HTMLElement>('.twm-tile') ?? [])]
       .find((tile) => tile.dataset.tileId === id && !tile.hidden);
     (shown?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]') ?? buttons.get(id)?.button)?.focus();
   };
+  const showMore = () => fold() !== 'full' || scrolls();
+  const moreControls: TabStripMoreControls = {
+    ids: () => group()?.ids ?? [],
+    activeId,
+    open: menu,
+    toggle: () => setMenu(!menu()),
+    close: () => setMenu(false),
+    select: (id) => {
+      setMenu(false);
+      select(id);
+    },
+    anchor: () => list?.getBoundingClientRect(),
+  };
   const navigate = (event: KeyboardEvent, index: number) => {
-    const count = ids().length;
+    const tabIds = ids();
+    const count = tabIds.length;
     const next = event.key === 'ArrowRight' ? (index + 1) % count : event.key === 'ArrowLeft' ? (index + count - 1) % count
       : event.key === 'Home' ? 0 : event.key === 'End' ? count - 1 : undefined;
-    if (next === undefined) return;
+    const id = next === undefined ? undefined : tabIds[next];
+    if (id === undefined) return;
     event.preventDefault();
     event.stopPropagation();
-    select(next);
-  };
-
-  /** Removes a live press's window listeners; also run on unmount mid-press. */
-  let endPress: (() => void) | undefined;
-  onCleanup(() => endPress?.());
-
-  // Along the strip a drag reorders; once the pointer leaves the strip's band it becomes a dock drag.
-  const press = (id: string, event: PointerEvent) => {
-    if (event.button !== PRIMARY_BUTTON || !list) return;
-    const { clientX: startX, clientY: startY } = event;
-    let moved = false;
-    const move = (next: PointerEvent) => {
-      if (!moved && Math.hypot(next.clientX - startX, next.clientY - startY) < DOCK_THRESHOLD_PX) return;
-      moved = true;
-      setDraggedId(id);
-      const band = list!.getBoundingClientRect();
-      if (next.clientY < band.top - DOCK_THRESHOLD_PX || next.clientY > band.bottom + DOCK_THRESHOLD_PX) {
-        finish(false);
-        group()?.drag(id, next);
-        return;
-      }
-      const others = ids().filter((other) => other !== id);
-      const before = others.filter((other) => {
-        const box = buttons.get(other)?.button.getBoundingClientRect();
-        return box ? box.left + box.width / 2 < next.clientX : false;
-      }).length;
-      others.splice(before, 0, id);
-      setOrder(others);
-    };
-    const up = () => finish(true);
-    const finish = (commit: boolean) => {
-      endPress?.();
-      const shown = order();
-      setOrder(null);
-      setDraggedId(null);
-      suppressClick = moved;
-      if (commit && shown) group()?.move(id, shown.indexOf(id));
-    };
-    const cancel = () => finish(false);
-    endPress?.();
-    endPress = () => {
-      window.removeEventListener('pointermove', move);
-      window.removeEventListener('pointerup', up);
-      window.removeEventListener('pointercancel', cancel);
-      endPress = undefined;
-    };
-    window.addEventListener('pointermove', move);
-    window.addEventListener('pointerup', up);
-    window.addEventListener('pointercancel', cancel);
+    select(id);
   };
 
   return (
     <Show when={group()}>
       <div ref={(el) => { strip = el; observer?.observe(el); }} class={`twm-tabs${props.class ? ` ${props.class}` : ''}`} data-twm-no-drag>
-        <div ref={(el) => { list = el; observer?.observe(el); }} role="tablist" aria-orientation="horizontal" class="twm-tab-list">
+        <div ref={(el) => { list = el; observer?.observe(el); }} role="tablist" aria-orientation="horizontal"
+          aria-label={props.listProps?.['aria-label']} class={props.listProps?.class ?? 'twm-tab-list'}>
           <For each={ids()}>
             {(id, index) => {
               const active = () => activeId() === id;
               const showName = () => !props.icon || tabShowsName(fold(), active());
+              const attributes = createMemo(() => props.tabProps?.(id));
+              const label = createMemo(() => props.label(id));
+              createEffect(on(label, scheduleMeasure));
               let button: HTMLButtonElement | undefined;
               let name: HTMLSpanElement | undefined;
               const register = () => { if (button && name) { buttons.set(id, { button, name }); observer?.observe(button); } };
               onCleanup(() => { if (button) observer?.unobserve(button); buttons.delete(id); });
+              const content = <>
+                <Show when={props.icon}>{(icon) => icon()(id)}</Show>
+                {/* Folded names stay in the DOM for accessibility and natural-width measurement. */}
+                <span ref={(el) => { name = el; register(); }} class="twm-tab-name"
+                  style={{ 'max-width': showName() ? undefined : '0', 'margin-inline-start': props.icon && showName() ? `${ICON_NAME_GAP_PX}px` : '0' }}>
+                  {label()}
+                </span>
+              </>;
               return (
-                <button ref={(el) => { button = el; register(); }} type="button" role="tab" class="twm-tab" aria-selected={active()}
+                <button ref={(el) => { button = el; register(); }} type="button" role="tab" aria-selected={active()}
+                  id={attributes()?.id} aria-controls={attributes()?.['aria-controls']} class={attributes()?.class ?? 'twm-tab'}
                   tabIndex={active() ? 0 : -1} data-dragging={draggedId() === id || undefined}
                   onPointerDown={(event) => press(id, event)}
-                  onClick={() => { if (suppressClick) { suppressClick = false; return; } select(group()!.ids.indexOf(id)); }}
+                  onClick={(event) => { if (!consumeClick(event)) select(id); }}
                   onKeyDown={(event) => navigate(event, index())}>
-                  <Show when={props.icon}>{(icon) => icon()(id)}</Show>
-                  {/* Folded names stay in the DOM: they name the tab for assistive tech and keep their width measurable. */}
-                  <span ref={(el) => { name = el; register(); }} class="twm-tab-name"
-                    style={{ 'max-width': showName() ? undefined : '0', 'margin-inline-start': props.icon && showName() ? `${ICON_NAME_GAP_PX}px` : '0' }}>
-                    {props.label(id)}
-                  </span>
+                  {props.wrapTab ? props.wrapTab(id, showName, content) : content}
                 </button>
               );
             }}
           </For>
         </div>
-        <Show when={fold() !== 'full' || scrolls()}>
-          <button ref={moreButton} type="button" class="twm-tab-more" aria-label="More tabs" aria-haspopup="menu" aria-expanded={menu()}
-            onClick={() => setMenu(!menu())}>⋯</button>
-        </Show>
-        <Show when={menu()}>
+        <Show when={props.trailing}>{(render) => (
+          <div ref={(el) => {
+            trailing = el;
+            observer?.observe(el);
+            scheduleMeasure();
+            onCleanup(() => { observer?.unobserve(el); trailing = undefined; scheduleMeasure(); });
+          }} class="twm-tab-trailing">{render()()}</div>
+        )}</Show>
+        <Show when={props.more} fallback={
+          <Show when={showMore()}>
+            <button ref={moreButton} type="button" class="twm-tab-more" aria-label="More tabs" aria-haspopup="menu" aria-expanded={menu()}
+              onClick={moreControls.toggle}>⋯</button>
+          </Show>
+        }>{(more) => (
+          <Show when={showMore() || menu()}>{more().render(moreControls)}</Show>
+        )}</Show>
+        <Show when={!props.more && menu()}>
           <div ref={menuEl} role="menu" class="twm-tab-menu" onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); setMenu(false); moreButton?.focus(); } }}>
-            <For each={group()!.ids}>
-              {(id, index) => (
+            <For each={moreControls.ids()}>
+              {(id) => (
                 <button type="button" role="menuitemradio" aria-checked={activeId() === id} class="twm-tab-menu-item"
-                  onClick={() => { setMenu(false); select(index()); }}>{props.label(id)}</button>
+                  onClick={() => moreControls.select(id)}>{props.label(id)}</button>
               )}
             </For>
           </div>
