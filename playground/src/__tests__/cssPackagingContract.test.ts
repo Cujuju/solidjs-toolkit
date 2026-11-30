@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 import { describe, expect, it } from 'vitest';
 import { injectCssImport } from '../../../packages/_shared/injectCssImport';
-import { defined } from '../../../packages/_shared/testing';
+import { defined, expandStylesheets } from '../../../packages/_shared/testing';
 
 /**
  * Repo-wide CSS packaging contract: `solid` needs src/index.ts in `sideEffects`, `import` needs
@@ -29,7 +29,11 @@ const ENTRIES = import.meta.glob<string>('../../../packages/*/src/index.ts', {
   import: 'default',
   eager: true,
 });
-const STYLESHEET_PATHS = Object.keys(import.meta.glob('../../../packages/*/src/**/*.css'));
+const STYLESHEETS = import.meta.glob<string>('../../../packages/*/src/**/*.css', {
+  query: '?raw',
+  import: 'default',
+  eager: true,
+});
 
 const packageDir = (path: string) => path.replace(/\/package\.json$/, '');
 const packageName = (path: string) => packageDir(path).split('/').pop();
@@ -42,9 +46,9 @@ const packages = Object.entries(MANIFESTS).map(([path, manifest]) => {
     manifest,
     entryHasSideEffectImport: SIDE_EFFECT_IMPORT.test(entry),
     entryStylesheets: Array.from(entry.matchAll(LOCAL_CSS_IMPORT), (m) => `./src/${m[1]}`),
-    sourceStylesheets: STYLESHEET_PATHS.filter((css) => css.startsWith(`${dir}/src/`)).map(
-      (css) => `./${css.slice(dir.length + 1)}`,
-    ),
+    sourceStylesheets: Object.fromEntries(Object.entries(STYLESHEETS)
+      .filter(([css]) => css.startsWith(`${dir}/src/`))
+      .map(([css, source]) => [`./${css.slice(dir.length + 1)}`, source])),
   };
 });
 
@@ -73,15 +77,15 @@ describe('CSS packaging contract', () => {
     },
   );
 
-  // `exports` seals unlisted subpaths, so an unexported source sheet cannot be ordered
-  // explicitly — including ones reached through a component rather than the entry.
-  it.each(packages.filter((p) => p.sourceStylesheets.length > 0).map((p) => [p.name, p]))(
-    '%s: every source stylesheet is an exports target',
+  // A source stylesheet is public or reachable from a public stylesheet's imports.
+  it.each(packages.filter((p) => Object.keys(p.sourceStylesheets).length > 0).map((p) => [p.name, p]))(
+    '%s: every source stylesheet is reachable from a public stylesheet',
     (_name, p) => {
       const { manifest, sourceStylesheets } = p as Package;
-      expect(Object.values(manifest.exports ?? {})).toEqual(
-        expect.arrayContaining(sourceStylesheets),
+      const published = Object.values(manifest.exports ?? {}).filter(
+        (target): target is string => typeof target === 'string' && target.startsWith('./src/') && target.endsWith('.css'),
       );
+      expect(expandStylesheets(sourceStylesheets, published).unloaded).toEqual([]);
     },
   );
 });
