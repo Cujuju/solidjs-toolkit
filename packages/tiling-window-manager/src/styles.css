@@ -246,6 +246,11 @@
   overflow-x: auto;
   scrollbar-width: none;
 }
+.twm-tab-trailing {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+}
 .twm-tab {
   display: flex;
   flex-shrink: 0;

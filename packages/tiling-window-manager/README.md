@@ -52,6 +52,15 @@ import '@cujuju/solidjs-tiling-window-manager/styles.css';
 
 The workspace fills its own box. Give it a height. A collapsed tile keeps rendering at strip size, so show only its header there.
 
+### Custom tab strips
+
+- `room` overrides the strip's measured width. Pass an accessor returning the available pixels, or `null` to keep all names visible.
+- `trailing` renders controls after the tablist. Their measured width and the list's end padding count toward folding.
+- `wrapTab(id, showName, content)` wraps a tab's icon and label, for example with a tooltip. The toolkit keeps the button and its keyboard and drag behavior.
+- `more` supplies a custom overflow trigger and menu. Provide the trigger's pixel `width(strip)` and a `render` function. Use its controls to toggle, close, or select by ID. The renderer handles dismissal and can position the menu at `anchor()`.
+- `listProps` and `tabProps` set classes and accessible labels or relationships. `scrollActiveTab` scrolls to the active tab.
+- `drag` can restrict which presses start a drag or allow docking past either end of the list. `reorder: 'edge-overlap'` starts reordering on horizontal motion and uses the dragged tab's edges to choose its slot.
+
 ## Model
 
 These are pure functions with no DOM. Import them from `@cujuju/solidjs-tiling-window-manager/model` where no DOM exists (Node, tests): the root entry also loads components and the stylesheet. Every edit returns a canonical tree: no row directly inside a row, every share positive and finite, and only collapse flags that can hold.
