@@ -17,7 +17,8 @@
   "files": [
     "src",
     "!src/__tests__",
-    "dist"
+    "dist",
+    "KEYBOARD.md"
   ],
   "sideEffects": false,
   "license": "MIT",

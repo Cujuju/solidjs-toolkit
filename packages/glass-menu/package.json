@@ -19,7 +19,8 @@
   "files": [
     "src",
     "!src/__tests__",
-    "dist"
+    "dist",
+    "RECIPES.md"
   ],
   "sideEffects": [
     "**/*.css",
