@@ -126,7 +126,10 @@ export function minimapSlotRects(root: TileNode | undefined): Map<string, Layout
     const collapsed = collapsedIndices(node);
     const holders = shareHolders(node);
     const strip = Math.min(MINIMAP_STRIP_FRACTION, MINIMAP_MAX_STRIP_BUDGET / node.children.length);
-    const shown = viewShares(node, holders).map((share, i) => collapsed.has(i) ? 0 : share);
+    // Group relative shares so summing them cannot overflow.
+    const largestShare = node.sizes.reduce((max, share) => Math.max(max, share), 0);
+    const relativeSplit = { ...node, sizes: node.sizes.map((share) => share / largestShare) };
+    const shown = viewShares(relativeSplit, holders).map((share, i) => collapsed.has(i) ? 0 : share);
     const total = shown.reduce((sum, share) => sum + share, 0);
     const funded = shown.map(() => 0);
     holders.forEach((holder) => { funded[holder] = valueAt(funded, holder) + strip; });

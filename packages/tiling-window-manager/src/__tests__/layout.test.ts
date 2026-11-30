@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { computeTileLayout, equalisedShares, RESIZE_KEY_STEPS, resizedShares, type LayoutRect } from '../layout.js';
-import { minimapSlotRects } from '../model.js';
+import { minimapSlotRects, resizeSplit, setSlotCollapsed } from '../model.js';
 import { planInsertion, planMove, planReflow, planTab, tileHitAt, TOO_SMALL, WOULD_RESIZE } from '../plan.js';
 import { insertTile } from '../tileEdits.js';
 import type { TileNode, TileSplit } from '../tileTree.js';
@@ -36,6 +36,16 @@ describe('minimapSlotRects', () => {
     expectRect(defined(rects.get('a')), { x: 0, y: 0, width: 0.2, height: 1 });
     expectRect(defined(rects.get('b')), { x: 0.2, y: 0, width: 0.04, height: 1 });
     expectRect(defined(rects.get('c')), { x: 0.24, y: 0, width: 0.76, height: 1 });
+  });
+
+  it('keeps finite proportions after folding a split with very large shares', () => {
+    const root = row([1, 1, 1], t('a'), t('b'), t('c'));
+    const shares = [0.02, 0.05, 0.93].map((fraction) => fraction * Number.MAX_VALUE);
+    const folded = setSlotCollapsed(resizeSplit(root, [], shares), 'c', 'right');
+    const rects = minimapSlotRects(folded);
+    expectRect(defined(rects.get('a')), { x: 0, y: 0, width: 0.02, height: 1 });
+    expectRect(defined(rects.get('b')), { x: 0.02, y: 0, width: 0.94, height: 1 });
+    expectRect(defined(rects.get('c')), { x: 0.96, y: 0, width: 0.04, height: 1 });
   });
 
   it('keeps all strips at the same width when one holder cannot pay for its strip', () => {
