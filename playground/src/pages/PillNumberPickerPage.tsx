@@ -1,9 +1,14 @@
-import { For, createSignal, type JSX } from 'solid-js';
-import { PillNumberPicker, type PnpLayout, type PnpSegment } from '@cujuju/solidjs-pill-number-picker';
-import { Code, Card, ClipBox, EdgeRight, ScrollBox, Tall } from '../ui';
+import { createSignal, type JSX } from 'solid-js';
+import { PillNumberPicker, type PnpSegment } from '@cujuju/solidjs-pill-number-picker';
+import { Code, Card, Tall } from '../ui';
+import {
+  Picker,
+  NumberPickerLayouts,
+  NumberPickerPlacementStress,
+  NumberPickerLegRows,
+} from './PillNumberPickerLayouts.js';
+import { PillNumberPickerCommit } from './PillNumberPickerCommit.js';
 
-/** Every arrangement of [value][+][−] the control supports. The `v-` prefixed two stack the
- *  buttons vertically beside the value. */
 /** Lot-size shortcuts: custom segments either side of the steppers. */
 const LOT_SEGMENTS: PnpSegment[] = [
   { key: 'half', icon: '½', label: 'Halve', position: 'start', disabled: (v) => v <= 1, onSelect: (api) => api.setValue(Math.floor(api.value / 2)) },
@@ -12,89 +17,9 @@ const LOT_SEGMENTS: PnpSegment[] = [
 /** The demo's default lot size, which the reset segment restores. */
 const DEFAULT_LOTS = 5;
 
-const LAYOUTS: PnpLayout[] = [
-  'value-inc-dec',
-  'value-dec-inc',
-  'inc-value-dec',
-  'dec-value-inc',
-  'inc-dec-value',
-  'dec-inc-value',
-  'v-inc-value-dec',
-  'v-dec-value-inc',
-];
-
-/** One picker with its own state — so every instance on the page is independently live. */
-function Picker(props: {
-  collapsible?: boolean;
-  initial?: number;
-  size?: 'xs' | 'sm' | 'md';
-  editable?: boolean;
-  max?: number;
-  layout?: PnpLayout;
-}) {
-  const [v, setV] = createSignal(props.initial ?? 1);
-  return (
-    <PillNumberPicker
-      collapsible={props.collapsible}
-      value={v()}
-      onChange={setV}
-      min={1}
-      max={props.max ?? 100}
-      size={props.size}
-      editable={props.editable}
-      layout={props.layout}
-      ariaLabel="Quantity"
-    />
-  );
-}
-
-/** A StockApp-shaped option leg: side chip (click flips), qty picker, strike. */
-function LegRow(props: { strike: number; right: 'C' | 'P'; initial: number; collapsible?: boolean }) {
-  const [side, setSide] = createSignal<'buy' | 'sell'>(props.initial > 0 ? 'buy' : 'sell');
-  const [qty, setQty] = createSignal(Math.abs(props.initial));
-  return (
-    <div class="leg">
-      <button
-        class="side"
-        data-side={side()}
-        onClick={() => setSide((s) => (s === 'buy' ? 'sell' : 'buy'))}
-        title="Flip side"
-      >
-        {side() === 'buy' ? 'BTO' : 'STO'}
-      </button>
-      <PillNumberPicker
-        collapsible={props.collapsible}
-        value={qty()}
-        onChange={setQty}
-        min={1}
-        max={100}
-        size="xs"
-        ariaLabel="Contracts"
-      />
-      <span class="strike">
-        {props.strike}
-        {props.right}
-      </span>
-    </div>
-  );
-}
-
-const LEGS: Array<{ strike: number; right: 'C' | 'P'; initial: number }> = [
-  { strike: 6200, right: 'P', initial: 1 },
-  { strike: 6250, right: 'P', initial: -1 },
-  { strike: 6300, right: 'C', initial: -10 },
-  { strike: 6350, right: 'C', initial: 1 },
-];
-
 export function PillNumberPickerPage(): JSX.Element {
   const [controlledOpen, setControlledOpen] = createSignal(false);
   const [controlledVal, setControlledVal] = createSignal(4);
-
-  // commit: 'finish' — the pop-out edits a local draft; onChange and onCommit fire together only
-  // on commit. Escape or an outside click reverts. Wheel/arrows on the pill still stream onChange.
-  const [limit, setLimit] = createSignal(412.5);
-  const [committed, setCommitted] = createSignal(412.5);
-  const [cancels, setCancels] = createSignal(0);
 
   const [pct, setPct] = createSignal(50);
   const [delta, setDelta] = createSignal(0);
@@ -128,50 +53,7 @@ const [qty, setQty] = createSignal(1);
 />
 `}</Code>
 
-      <h2>
-        collapse <small>(click a number)</small>
-      </h2>
-      <p class="note">
-        Collapsed, the picker is the value alone and still steps on wheel + arrow keys. Click /
-        Enter / Space expands it into a portalled pop-out.
-      </p>
-      <div class="row">
-        <Card cap="collapsed vs expanded — md / sm / xs">
-          <Picker collapsible initial={1} size="md" />
-          <Picker collapsible initial={12} size="sm" />
-          <Picker collapsible initial={100} size="xs" />
-        </Card>
-        <Card cap="not collapsible (the old default) — unchanged">
-          <Picker initial={3} size="md" />
-          <Picker initial={3} size="sm" />
-          <Picker initial={3} size="xs" />
-        </Card>
-        <Card cap="never truncates — 1, 10, 100, max 100000">
-          <Picker collapsible initial={1} />
-          <Picker collapsible initial={10} />
-          <Picker collapsible initial={100} />
-          <Picker collapsible initial={100000} max={100000} />
-        </Card>
-      </div>
-
-      <h2>
-        Eight layouts <small>— where the buttons sit relative to the value</small>
-      </h2>
-      <p class="note">
-        The default is <code>value-inc-dec</code>: value on the left, <code>[+]</code> then{' '}
-        <code>[−]</code> on the right. The rest exist because a picker at the right edge of a
-        dense row wants its buttons on the <i>left</i>, and a vertical stack (the two{' '}
-        <code>v-</code> layouts) halves the horizontal footprint.
-      </p>
-      <div class="row">
-        <For each={LAYOUTS}>
-          {(l) => (
-            <Card cap={l}>
-              <Picker initial={4} layout={l} size="sm" />
-            </Card>
-          )}
-        </For>
-      </div>
+      <NumberPickerLayouts />
 
       <h2>
         Formatting <small>— what the value LOOKS like is not what it IS</small>
@@ -232,96 +114,10 @@ const [qty, setQty] = createSignal(1);
         </Card>
       </div>
 
-      <h2>
-        The commit contract <small>— change vs finish</small>
-      </h2>
-      <p class="note">
-        <code>commit: 'change'</code> (default) means every step IS the value. Fine for a chart
-        setting; wrong for a limit price, where an intermediate keystroke would fire a request per
-        digit. With <code>commit: 'finish'</code>, the pop-out edits a local draft: <code>onChange</code>{' '}
-        and <code>onCommit</code> fire together only on commit — <b>Enter</b>, or clicking the pill
-        to close it. <b>Escape</b> or a pointer press outside reverts to the last committed value
-        and calls <code>onCancel</code>. Stepping the collapsed pill with the wheel or the arrow
-        keys opens no session, so it still streams <code>onChange</code> alone.
-      </p>
-      <div class="row">
-        <Card cap="commit: 'finish' — type, then Enter (commit) or Escape (revert)">
-          <PillNumberPicker
-            collapsible
-            value={limit()}
-            onChange={setLimit}
-            commit="finish"
-            onCommit={setCommitted}
-            onCancel={() => setCancels((n) => n + 1)}
-            revertOnCancel
-            min={0}
-            max={1000}
-            step={0.05}
-            precision={2}
-            editable
-            width={80}
-            ariaLabel="Limit price"
-          />
-          <span class="readout">
-            onChange <b>{limit().toFixed(2)}</b>
-            <br />
-            committed <b>{committed().toFixed(2)}</b>
-            <br />
-            reverted <b>{cancels()}</b> times
-          </span>
-        </Card>
-      </div>
+      <PillNumberPickerCommit />
 
-      <h2>The hostile ancestors</h2>
-      <p class="note">
-        Both boxes below would <b>clip</b> an in-flow expansion dead. Open a picker inside each:
-        the panel escapes. In the scroll box, scroll while it is open — it tracks the anchor
-        (fixed positioning + a captured scroll listener), because the container that moves is not{' '}
-        <code>window</code>.
-      </p>
-      <div class="row">
-        <Card cap="overflow: hidden, width 150px">
-          <ClipBox>
-            <Picker collapsible initial={7} size="sm" />
-          </ClipBox>
-        </Card>
-        <Card cap="overflow-y: auto — scroll it while open">
-          <ScrollBox>
-            <For each={[...LEGS, ...LEGS]}>
-              {(l) => <LegRow strike={l.strike} right={l.right} initial={l.initial} collapsible />}
-            </For>
-          </ScrollBox>
-        </Card>
-        <Card cap="edge of the viewport — panel clamps, never leaves the screen">
-          <EdgeRight>
-            <Picker collapsible initial={42} size="sm" />
-          </EdgeRight>
-        </Card>
-      </div>
-
-      <h2>
-        In situ — the StockApp leg row <small>(the density it must survive)</small>
-      </h2>
-      <p class="note">
-        Left: collapsed qty. Right: the full picker, as it ships today. The side chip flips
-        BTO/STO on click. Note how much of the row the expanded picker's chrome eats.
-      </p>
-      <div class="row">
-        <Card cap="collapsed qty">
-          <div style={{ width: '190px' }}>
-            <For each={LEGS}>
-              {(l) => <LegRow strike={l.strike} right={l.right} initial={l.initial} collapsible />}
-            </For>
-          </div>
-        </Card>
-        <Card cap="full picker (today)">
-          <div style={{ width: '190px' }}>
-            <For each={LEGS}>
-              {(l) => <LegRow strike={l.strike} right={l.right} initial={l.initial} />}
-            </For>
-          </div>
-        </Card>
-      </div>
+      <NumberPickerPlacementStress />
+      <NumberPickerLegRows />
 
       <h2>Input behaviour</h2>
       <div class="row">
