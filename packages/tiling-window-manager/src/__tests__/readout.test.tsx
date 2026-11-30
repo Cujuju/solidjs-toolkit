@@ -1,7 +1,10 @@
+/// <reference types="vite/client" />
+
 import { cleanup, fireEvent, render } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { computeTileLayout } from '../layout.js';
+import css from '../styles.css?raw';
 import { percentTenths } from '../ResizeReadout.js';
 import { GUIDE_SNAP_PX, nearestGuide, resizeGuides } from '../resizeGuides.js';
 import { TilingWorkspace } from '../TilingWorkspace.js';
@@ -22,6 +25,11 @@ beforeAll(() => {
 afterEach(cleanup);
 
 describe('resize readout and guides', () => {
+  it('ships readout stacking rules scoped to the workspace and its direct tiles', () => {
+    expect(css).toMatch(/\.twm\[data-readout-active\]\s*>\s*\.twm-tile\s*\{\s*isolation:\s*isolate;/);
+    expect(css).toMatch(/\.twm\[data-readout-active\]\s*>\s*\.twm-tile\[data-raised\]\s*\{\s*z-index:\s*1;/);
+  });
+
   it('rounds shares to tenths that always total 100%', () => {
     expect(percentTenths([1, 1, 1])).toEqual([334, 333, 333]);
     expect(percentTenths([1, 3])).toEqual([250, 750]);

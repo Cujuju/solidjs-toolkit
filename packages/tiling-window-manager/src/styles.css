@@ -31,6 +31,13 @@
 .twm-tile[data-dragging] {
   opacity: 0.6;
 }
+/* Keep tile content below the resize readout while raised tiles paint above their peers. */
+.twm[data-readout-active] > .twm-tile {
+  isolation: isolate;
+}
+.twm[data-readout-active] > .twm-tile[data-raised] {
+  z-index: 1;
+}
 
 .twm-handle {
   position: absolute;
