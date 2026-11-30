@@ -1,4 +1,4 @@
-import { findSlot, MIN_SHARE_RATIO, replaceNode, slotKey, type CollapseEdge, type SplitDir, type TileNode, type TileSlot, type TileSplit } from './tileTree.js';
+import { findSlot, MIN_SHARE_RATIO, replaceNode, slotIds, slotKey, type CollapseEdge, type SplitDir, type TileNode, type TileSlot, type TileSplit } from './tileTree.js';
 import { valueAt } from './valueAt.js';
 
 /**
@@ -103,6 +103,18 @@ export function expandedSlot<T extends TileSlot>(slot: T): T {
   if (!slot.collapsed) return slot;
   const { collapsed, ...expanded } = slot;
   return { ...expanded, lastCollapseEdge: collapsed.edge } as T;
+}
+
+/** Reopens slots containing any selected tile, including inactive tabs, without changing shares. */
+export function expandSlots(root: TileNode, ids: ReadonlySet<string>): TileNode;
+export function expandSlots(root: TileNode | undefined, ids: ReadonlySet<string>): TileNode | undefined;
+export function expandSlots(root: TileNode | undefined, ids: ReadonlySet<string>): TileNode | undefined {
+  if (!root || !ids.size) return root;
+  if (root.kind !== 'split') {
+    return root.collapsed && slotIds(root).some((id) => ids.has(id)) ? expandedSlot(root) : root;
+  }
+  const children = root.children.map((child) => expandSlots(child, ids));
+  return children.every((child, i) => child === root.children[i]) ? root : { ...root, children };
 }
 
 /** Reopening only clears the flag: every share is the slot's own, so nothing else moves. */

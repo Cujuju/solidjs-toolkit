@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { computeTileLayout, equalisedShares, RESIZE_KEY_STEPS, resizedShares, type LayoutRect } from '../layout.js';
+import { minimapSlotRects } from '../model.js';
 import { planInsertion, planMove, planReflow, planTab, tileHitAt, TOO_SMALL, WOULD_RESIZE } from '../plan.js';
 import { insertTile } from '../tileEdits.js';
 import type { TileNode, TileSplit } from '../tileTree.js';
@@ -14,6 +15,50 @@ const expectRect = (actual: LayoutRect, expected: LayoutRect) =>
   (['x', 'y', 'width', 'height'] as const).forEach((k) => expect(actual[k]).toBeCloseTo(expected[k], PX_DIGITS));
 const options = (mins: Record<string, number> = {}) => ({
   gapPx: GAP, minSizes: new Map(Object.entries(mins).map(([id, px]) => [id, { width: px, height: px }])),
+});
+
+describe('minimapSlotRects', () => {
+  it('maps nested splits to unit rects using only the active tab in each group', () => {
+    const root = row([1, 3], t('a'), col([1, 1], t('b'), {
+      kind: 'tabs', active: 1, children: [{ kind: 'tile', id: 'c' }, { kind: 'tile', id: 'd' }],
+    }));
+    expect([...minimapSlotRects(root)]).toEqual([
+      ['a', { x: 0, y: 0, width: 0.25, height: 1 }],
+      ['b', { x: 0.25, y: 0, width: 0.75, height: 0.5 }],
+      ['d', { x: 0.25, y: 0.5, width: 0.75, height: 0.5 }],
+    ]);
+    expect(minimapSlotRects(undefined).size).toBe(0);
+  });
+
+  it('funds a strip from the sibling holding its share', () => {
+    const root = row([2, 3, 5], t('a'), { kind: 'tile', id: 'b', collapsed: { edge: 'left' } }, t('c'));
+    const rects = minimapSlotRects(root);
+    expectRect(defined(rects.get('a')), { x: 0, y: 0, width: 0.2, height: 1 });
+    expectRect(defined(rects.get('b')), { x: 0.2, y: 0, width: 0.04, height: 1 });
+    expectRect(defined(rects.get('c')), { x: 0.24, y: 0, width: 0.76, height: 1 });
+  });
+
+  it('keeps all strips at the same width when one holder cannot pay for its strip', () => {
+    const root = row([1, 1, 197, 1], { kind: 'tile', id: 'a', collapsed: { edge: 'left' } }, t('b'),
+      t('c'), { kind: 'tile', id: 'd', collapsed: { edge: 'right' } });
+    const rects = minimapSlotRects(root);
+    expectRect(defined(rects.get('a')), { x: 0, y: 0, width: 0.04, height: 1 });
+    expectRect(defined(rects.get('b')), { x: 0.04, y: 0, width: 0, height: 1 });
+    expectRect(defined(rects.get('c')), { x: 0.04, y: 0, width: 0.92, height: 1 });
+    expectRect(defined(rects.get('d')), { x: 0.96, y: 0, width: 0.04, height: 1 });
+  });
+
+  it('caps the strip budget for a large split', () => {
+    const count = 40;
+    const root = col(Array<number>(count).fill(1), ...Array.from({ length: count }, (_, i): TileNode =>
+      i === count - 1 ? t('open') : { kind: 'tile', id: String(i), collapsed: { edge: 'top' } }));
+    const bySlot = minimapSlotRects(root);
+    const rects = [...bySlot.values()];
+    expect(rects).toHaveLength(count);
+    expect(rects.every(({ y, height }) => height > 0 && y >= 0 && y + height <= 1)).toBe(true);
+    expect(defined(bySlot.get('open')).height).toBeGreaterThanOrEqual(0.5);
+    expect(rects.reduce((sum, { height }) => sum + height, 0)).toBeCloseTo(1, PX_DIGITS);
+  });
 });
 
 describe('layout', () => {

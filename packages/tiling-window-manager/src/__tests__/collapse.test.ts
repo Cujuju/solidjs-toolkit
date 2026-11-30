@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { computeTileLayout, resizedShares } from '../layout.js';
+import { expandSlots } from '../model.js';
 import {
   canCollapse, canCollapseAlone, collapseSlotAlone, expandSlotAlone, setSlotCollapsed, shareHolders,
 } from '../tileCollapse.js';
@@ -18,6 +19,23 @@ const three = row([1, 1, 1], t('a'), t('b'), t('c'));
 const collapsed = (root: TileNode, id: string) => findSlot(root, id)!.slot.collapsed?.edge;
 
 describe('collapsible tiles', () => {
+  it('previews multiple selected slots, including an inactive tab, while preserving stored shares', () => {
+    const fixed = t('fixed');
+    const nested = col([1, 3], t('nested', 'top'), fixed);
+    const root = row([1, 3, 2], {
+      kind: 'tabs', active: 1, collapsed: { edge: 'left' }, children: [t('inactive'), t('active')],
+    }, nested, t('other', 'right'));
+    const preview = expandSlots(root, new Set(['inactive', 'nested']));
+    expect(preview).toEqual(row(root.sizes, {
+      kind: 'tabs', active: 1, lastCollapseEdge: 'left', children: [t('inactive'), t('active')],
+    }, col(nested.sizes, { ...t('nested'), lastCollapseEdge: 'top' }, fixed), t('other', 'right')));
+    expect(findSlot(preview, 'fixed')?.slot).toBe(fixed);
+    expect(collapsed(root, 'inactive')).toBe('left');
+    expect(collapsed(root, 'nested')).toBe('top');
+    expect(expandSlots(root, new Set(['fixed', 'missing']))).toBe(root);
+    expect(expandSlots(undefined, new Set(['inactive']))).toBeUndefined();
+  });
+
   it('folds a slot to a strip; only its open neighbour takes the space', () => {
     const before = computeTileLayout(three, SIZE, options);
     const folded = setSlotCollapsed(three, 'a', 'left');

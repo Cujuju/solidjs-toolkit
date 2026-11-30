@@ -2,7 +2,7 @@
 export { planTabFold, tabShowsName, FOLD_HYSTERESIS_PX, type TabFold, type TabFoldInput, type TabWidths } from './tabStripFold.js';
 export { GUIDE_SNAP_PX, handleCentre, nearestGuide, resizeGuides, type AlignLayout, type ResizeGuide } from './resizeGuides.js';
 export {
-  computeTileLayout, DEFAULT_COLLAPSED_PX, equalisedShares, minimumSize, resizedShares, slotRects, RESIZE_KEY_STEPS, RESIZE_STEP_RATIO,
+  computeTileLayout, DEFAULT_COLLAPSED_PX, equalisedShares, minimapSlotRects, minimumSize, resizedShares, slotRects, RESIZE_KEY_STEPS, RESIZE_STEP_RATIO,
   type LayoutHandle, type LayoutRect, type LayoutSlot, type ResizeSnap, type TileLayout, type TileLayoutOptions, type TileSize,
 } from './layout.js';
 export {
@@ -13,7 +13,7 @@ export { addToTabs, appendTile, dock, insertTile, moveTab, removeTile, resizeSpl
 export { normalize } from './tileRepair.js';
 export { pushedLayout, PUSH_KEY_STEP_PX, type PushedLayout, type PushTarget } from './push.js';
 export {
-  canCollapse, canCollapseAlone, canExpandAlone, collapsedIndices, collapseSlotAlone, expandSlotAlone, setSlotCollapsed,
+  canCollapse, canCollapseAlone, canExpandAlone, collapsedIndices, collapseSlotAlone, expandSlotAlone, expandSlots, setSlotCollapsed,
   shareHolders, viewShares, type CollapsePermission,
 } from './tileCollapse.js';
 export {
