@@ -111,6 +111,45 @@ export function minimumSize(node: TileNode, options: MinimumOptions, open = fals
 export const slotRects = (layout: Pick<TileLayout, 'slots'>): Map<string, LayoutRect> =>
   new Map(layout.slots.map((entry) => [slotKey(entry.slot), entry.rect]));
 
+const MINIMAP_STRIP_FRACTION = 0.04;
+const MINIMAP_MAX_STRIP_BUDGET = 0.5;
+
+/** Unit-square slot rects keyed by active tile id, with no pixel gaps or minimums. */
+export function minimapSlotRects(root: TileNode | undefined): Map<string, LayoutRect> {
+  const rects = new Map<string, LayoutRect>();
+  function visit(node: TileNode, rect: LayoutRect) {
+    if (node.kind !== 'split') {
+      rects.set(slotKey(node), rect);
+      return;
+    }
+
+    const collapsed = collapsedIndices(node);
+    const holders = shareHolders(node);
+    const strip = Math.min(MINIMAP_STRIP_FRACTION, MINIMAP_MAX_STRIP_BUDGET / node.children.length);
+    const shown = viewShares(node, holders).map((share, i) => collapsed.has(i) ? 0 : share);
+    const total = shown.reduce((sum, share) => sum + share, 0);
+    const funded = shown.map(() => 0);
+    holders.forEach((holder) => { funded[holder] = valueAt(funded, holder) + strip; });
+    const open = shown.map((share, i) => Math.max(0, share / total - valueAt(funded, i)));
+    // Redistribute the deficit if a holder cannot fund all its strips.
+    const scale = (1 - collapsed.size * strip) / open.reduce((sum, share) => sum + share, 0);
+
+    const horizontal = node.dir === 'row';
+    const start = horizontal ? 'x' : 'y';
+    const axis = horizontal ? 'width' : 'height';
+    let offset = rect[start];
+    const limit = offset + rect[axis];
+    node.children.forEach((child, i) => {
+      const fraction = collapsed.has(i) ? strip : valueAt(open, i) * scale;
+      const end = i === node.children.length - 1 ? limit : Math.min(limit, offset + fraction * rect[axis]);
+      visit(child, { ...rect, [start]: offset, [axis]: end - offset });
+      offset = end;
+    });
+  }
+  if (root) visit(root, { x: 0, y: 0, width: 1, height: 1 });
+  return rects;
+}
+
 /** Pixels from a collapsed rect to the workspace edge its content opens toward. */
 function peekExtent(rect: LayoutRect, edge: CollapseEdge, size: TileSize): number {
   switch (edge) {
