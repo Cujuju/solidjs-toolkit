@@ -4,69 +4,15 @@
  * act.
  */
 
-import { describe, it, expect, afterEach, vi } from 'vitest';
-import { render } from 'solid-js/web';
-import { createSignal } from 'solid-js';
-import { PillDatePicker, type PillDateItemState, type PillDateRowContext } from '../PillDatePicker.js';
+import { describe, it, expect, vi } from 'vitest';
+import { PillDatePicker } from '../PillDatePicker.js';
 import { valueAt } from '../../../_shared/testing.js';
+import { STATE_OF, Harness } from './rowState.fixtures.js';
+import { createMount, NOW, LADDER, pill, rows, click, keyOnDocument as key, activeRow } from './picker.fixtures.js';
 
-let dispose: (() => void) | null = null;
-
-function mount(ui: () => any): HTMLDivElement {
-  const host = document.createElement('div');
-  document.body.appendChild(host);
-  dispose = render(ui, host);
-  return host;
-}
-
-afterEach(() => {
-  dispose?.();
-  dispose = null;
-  document.body.innerHTML = '';
-});
-
-const NOW = new Date(2026, 5, 13); // Sat 13 Jun 2026
-const LADDER = ['2026-06-19', '2026-06-26', '2026-07-02', '2026-07-17', '2026-09-18'];
-
-const pill = (c: HTMLElement) => c.querySelector('.cpdp-pill') as HTMLButtonElement;
-const rows = () => [...document.body.querySelectorAll('.cpdp-row')] as HTMLElement[];
-const activeRow = () => document.body.querySelector('.cpdp-row[data-active]') as HTMLElement | null;
-const click = (el: Element) => el.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-const key = (k: string) =>
-  document.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true }));
+const { mount } = createMount();
 const pointerEnter = (el: Element) =>
   el.dispatchEvent(new MouseEvent('pointerenter', { bubbles: true }) as unknown as Event);
-
-/** Marks the Jul 2 row adjusted and the Sep 18 row disabled — one of each, with
- *  available rows on both sides so cursor movement has somewhere to step. */
-const STATE_OF = (item: string): PillDateItemState =>
-  item === '2026-07-02' ? 'adjusted' : item === '2026-09-18' ? 'disabled' : 'available';
-
-function Harness(props: {
-  initial?: string | null;
-  items?: readonly string[];
-  itemState?: (item: string) => PillDateItemState;
-  annotation?: (item: string) => string | undefined;
-  renderRow?: (ctx: PillDateRowContext<string>) => any;
-  onChange?: (item: string) => void;
-}) {
-  const [v, setV] = createSignal<string | null>(props.initial ?? null);
-  return (
-    <PillDatePicker
-      items={props.items ?? LADDER}
-      value={v()}
-      onChange={(item) => {
-        setV(item);
-        props.onChange?.(item);
-      }}
-      now={NOW}
-      itemState={props.itemState}
-      annotation={props.annotation}
-      renderRow={props.renderRow}
-      ariaLabel="Expiration"
-    />
-  );
-}
 
 describe('itemState — what the row IS', () => {
   it('defaults every row to available, so an unstated ladder behaves as before', () => {
@@ -251,82 +197,5 @@ describe('duplicate keys are a caller bug, said out loud', () => {
     click(pill(c));
     expect(warn).not.toHaveBeenCalled();
     warn.mockRestore();
-  });
-});
-
-describe('renderRow — the escape hatch', () => {
-  const custom = (ctx: PillDateRowContext<string>) => (
-    <span class="my-row" data-state={ctx.state}>
-      {ctx.label} · {ctx.dteLabel} · {ctx.annotation ?? '—'} · {String(ctx.selected)}
-    </span>
-  );
-
-  it('replaces the row CONTENT and receives the package\'s own formatting', () => {
-    const c = mount(() => (
-      <Harness renderRow={custom} initial="2026-07-17" annotation={() => 'note'} />
-    ));
-    click(pill(c));
-    const mine = document.body.querySelectorAll('.my-row');
-    expect(mine).toHaveLength(5);
-    // label + dteLabel come from the package (formatDate / DTE math), so a
-    // custom row does not re-implement them.
-    expect(valueAt(mine, 3).textContent).toBe('Jul 17 · 34d · note · true');
-    // The built-in cells are gone — this is a replacement, not an addition.
-    expect(document.body.querySelector('.cpdp-row-date')).toBeNull();
-  });
-
-  it('keeps the row ELEMENT — role, state attributes and click stay the package\'s', () => {
-    const picked = vi.fn();
-    const c = mount(() => <Harness renderRow={custom} itemState={STATE_OF} onChange={picked} />);
-    click(pill(c));
-    expect(rows()).toHaveLength(5);
-    expect(valueAt(rows(), 0).getAttribute('role')).toBe('option');
-    expect(valueAt(rows(), 2).dataset.state).toBe('adjusted');
-    expect(valueAt(rows(), 4).getAttribute('aria-disabled')).toBe('true');
-    click(valueAt(rows(), 1));
-    expect(picked).toHaveBeenCalledWith('2026-06-26');
-  });
-
-  it('cannot commit a disabled row even when the custom row nests its own button', () => {
-    // The nested click bubbles into the SAME guarded handler — a custom row
-    // cannot open a route around the refusal.
-    const picked = vi.fn();
-    const withButton = (ctx: PillDateRowContext<string>) => (
-      <button type="button" class="inner">{ctx.label}</button>
-    );
-    const c = mount(() => <Harness renderRow={withButton} itemState={STATE_OF} onChange={picked} />);
-    click(pill(c));
-    const inner = [...document.body.querySelectorAll('.inner')] as HTMLElement[];
-    click(valueAt(inner, 4)); // disabled row's own button
-    expect(picked).not.toHaveBeenCalled();
-    click(valueAt(inner, 1)); // available row's button still commits
-    expect(picked).toHaveBeenCalledWith('2026-06-26');
-  });
-
-  it('hands a custom row the colour the BUILT-IN row would paint — including none, when disabled', () => {
-    // Otherwise one state looks like two things: the default row drops the ramp on an
-    // unactionable row, while a custom row reading the raw lookup would paint it red.
-    const seen: Record<string, string | undefined> = {};
-    const c = mount(() => (
-      <Harness
-        itemState={STATE_OF}
-        renderRow={(ctx) => {
-          seen[ctx.date] = ctx.dteColor;
-          return <span class="my-row">{ctx.label}</span>;
-        }}
-      />
-    ));
-    click(pill(c));
-    expect(seen['2026-09-18']).toBeUndefined(); // the disabled row
-    expect(seen['2026-06-19']).toBeTruthy(); // an available one still gets the ramp
-    expect(seen['2026-07-02']).toBeTruthy(); // adjusted keeps its urgency too
-  });
-
-  it('reports the live cursor through ctx.active', () => {
-    const c = mount(() => <Harness renderRow={(ctx) => <span class="my-row">{String(ctx.active)}</span>} />);
-    click(pill(c));
-    key('ArrowDown');
-    const flags = [...document.body.querySelectorAll('.my-row')].map((e) => e.textContent);
-    expect(flags).toEqual(['true', 'false', 'false', 'false', 'false']);
   });
 });
