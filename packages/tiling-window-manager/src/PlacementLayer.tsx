@@ -1,6 +1,6 @@
 import { createMemo, createSignal, For, onCleanup, onMount, Show } from 'solid-js';
 import { computeTileLayout, slotRects, type LayoutRect, type TileLayoutOptions, type TileSize } from './layout.js';
-import { planInsertion, planReflow, planTab, tileHitAt, type InsertionPlan, type PlacementMode } from './plan.js';
+import { planPlacementAt, planPlacementForTarget, type InsertionPlan, type PlacementMode, type PlacementTarget } from './plan.js';
 import type { DockSide, DropZone, InsertionShares, TileNode } from './tileTree.js';
 
 /** A new tile splits a tile; with tab groups on, the centre adds it as a tab. */
@@ -19,7 +19,7 @@ export interface Placing {
   label: string;
 }
 
-interface Target { targetId: string; side: DropZone; plan: InsertionPlan }
+type Target = Pick<PlacementTarget, 'targetId' | 'zone' | 'plan'>;
 
 /** Covers the workspace while a new tile waits for a spot: hover previews the split, click places, Esc cancels. */
 export function PlacementLayer(props: {
@@ -43,34 +43,29 @@ export function PlacementLayer(props: {
   let cancelButton!: HTMLButtonElement;
   const [target, setTarget] = createSignal<Target | null>(null);
 
+  const settings = () => ({ mode: props.mode, growHeight: props.growHeight, prepare: props.prepare });
   const targetAt = (event: MouseEvent): Target | null => {
     const area = layer.getBoundingClientRect();
-    const before = computeTileLayout(props.root, props.size, props.options);
-    const hit = tileHitAt(slotRects(before), event.clientX - area.left, event.clientY - area.top, props.tabs ? TAB_ZONES : SPLIT_ZONES);
-    if (!hit) return null;
-    return { targetId: hit.targetId, side: hit.zone, plan: planFor(hit.targetId, hit.zone) };
+    return planPlacementAt(props.root, props.placing.id, props.size, props.options,
+      { x: event.clientX - area.left, y: event.clientY - area.top }, props.tabs ? TAB_ZONES : SPLIT_ZONES, settings());
   };
-  // Hit-testing uses the shown layout; the plan uses the tree the commit edits.
-  const planFor = (targetId: string, zone: DropZone): InsertionPlan => {
-    const { root, size } = props.prepare?.(targetId) ?? { root: props.root, size: props.size };
-    if (zone === 'center') return planTab(root, props.placing.id, targetId, size, props.options, props.mode, props.growHeight);
-    return props.mode === 'reflow'
-      ? planReflow(root, props.placing.id, targetId, zone, size, props.options, props.growHeight)
-      : planInsertion(root, props.placing.id, targetId, zone, size, props.options);
-  };
+  const targetFor = (targetId: string, zone: DropZone): Target => ({
+    targetId, zone,
+    plan: planPlacementForTarget(props.root, props.placing.id, props.size, props.options, targetId, zone, settings()),
+  });
 
   const commit = (chosen: Target | null) => {
     setTarget(chosen);
-    if (chosen?.plan.valid) props.onPlace(chosen.targetId, chosen.side, chosen.plan.shares);
+    if (chosen?.plan.valid) props.onPlace(chosen.targetId, chosen.zone, chosen.plan.shares);
   };
   const place = (event: MouseEvent) => commit(targetAt(event));
-  const choose = (targetId: string, side: DropZone) => setTarget({ targetId, side, plan: planFor(targetId, side) });
+  const choose = (targetId: string, zone: DropZone) => setTarget(targetFor(targetId, zone));
   const slots = createMemo(() => [...slotRects(computeTileLayout(props.root, props.size, props.options))]);
   const onTargetKey = (event: KeyboardEvent, targetId: string) => {
-    const current = target()?.targetId === targetId ? target() : null;
+    const current = target();
     const side = ARROW_SIDES[event.key] ?? (props.tabs && event.key.toLowerCase() === TAB_KEY ? 'center' : undefined);
     if (side) choose(targetId, side);
-    else if (event.key === 'Enter' || event.key === ' ') commit(current ?? { targetId, side: DEFAULT_SIDE, plan: planFor(targetId, DEFAULT_SIDE) });
+    else if (event.key === 'Enter' || event.key === ' ') commit(targetFor(targetId, current?.targetId === targetId ? current.zone : DEFAULT_SIDE));
     else return;
     event.preventDefault();
     event.stopPropagation();
@@ -98,7 +93,7 @@ export function PlacementLayer(props: {
     const chosen = target();
     if (!chosen) return props.keyboard ? 'Point at a tile and click a side, or Tab to a tile and press an arrow key' : 'Point at a tile, then click the side to place it on';
     const verb = props.keyboard ? 'Click or press Enter' : 'Click';
-    return !chosen.plan.valid ? chosen.plan.reason : chosen.side === 'center' ? `${verb} to add as a tab` : `${verb} to place on the ${chosen.side}`;
+    return !chosen.plan.valid ? chosen.plan.reason : chosen.zone === 'center' ? `${verb} to add as a tab` : `${verb} to place on the ${chosen.zone}`;
   };
   const box = (rect: LayoutRect) => ({ left: `${rect.x}px`, top: `${rect.y}px`, width: `${rect.width}px`, height: `${rect.height}px` });
 
@@ -140,7 +135,7 @@ export function PlacementLayer(props: {
           {([id, rect]) => (
             <button type="button" class="twm-place-target" style={box(rect)} aria-label={`Place beside ${props.tileLabel(id)}`}
               aria-keyshortcuts={props.tabs ? 'ArrowLeft ArrowRight ArrowUp ArrowDown T Enter' : 'ArrowLeft ArrowRight ArrowUp ArrowDown Enter'}
-              onFocus={() => choose(id, target()?.side ?? DEFAULT_SIDE)}
+              onFocus={() => choose(id, target()?.zone ?? DEFAULT_SIDE)}
               onClick={(event) => event.stopPropagation()}
               onKeyDown={(event) => onTargetKey(event, id)} />
           )}

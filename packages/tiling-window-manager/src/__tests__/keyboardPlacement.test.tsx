@@ -15,8 +15,8 @@ beforeAll(() => {
 });
 afterEach(cleanup);
 
-function setup(keyboard: boolean, tabs = false) {
-  const [layout, setLayout] = createSignal<TileNode | undefined>(pair);
+function setup(keyboard: boolean, tabs = false, initial: TileNode = pair) {
+  const [layout, setLayout] = createSignal<TileNode | undefined>(initial);
   const onCancel = vi.fn();
   const view = render(() => (
     <TilingWorkspace layout={layout()} onLayoutChange={setLayout} gapPx={10} minSize={() => ({ width: 50, height: 50 })}
@@ -45,6 +45,16 @@ describe('keyboard placement', () => {
     fireEvent.keyDown(target, { key: 't' });
     fireEvent.keyDown(target, { key: 'Enter' });
     expect(layout()).toEqual({ ...pair, children: [t('a'), { kind: 'tabs', active: 1, children: [t('b'), t('c')] }] });
+  });
+
+  it('requires opening a folded target before placing a tab with the keyboard', () => {
+    const folded: TileNode = { ...pair, children: [{ kind: 'tile', id: 'a', collapsed: { edge: 'left' } }, t('b')] };
+    const { getByRole, layout } = setup(true, true, folded);
+    const target = getByRole('button', { name: 'Place beside Tile a' });
+    fireEvent.keyDown(target, { key: 't' });
+    expect(getByRole('status').textContent).toContain('Expand this panel before placing here');
+    fireEvent.keyDown(target, { key: 'Enter' });
+    expect(layout()).toBe(folded);
   });
 
   it('Esc cancels from a target', () => {

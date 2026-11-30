@@ -60,6 +60,7 @@ These are pure functions with no DOM. Import them from `@cujuju/solidjs-tiling-w
 - Collapse: `setSlotCollapsed`, `canCollapse`, `expandSlotAlone`, `collapseSlotAlone`, `shareHolders`, `viewShares`.
 - Layout and planning: `computeTileLayout`, `minimumSize`, `resizedShares`, `planInsertion`, `planReflow`, `planTab`, `planMove`, `resizeGuides`, `planTabFold`.
 - `minimapSlotRects` maps slot IDs to normalised rectangles without pixel gaps or minimums. `expandSlots` opens selected slots without changing their stored shares.
+- `planPlacementAt(root, insertedId, size, options, { x, y }, zones, settings?)` plans a new tile at workspace-local coordinates. A hit returns the slot ID, zone, shown rect, insertion plan, and valid zones. Folded slots require expansion. A host that opens the slot as part of the edit can supply the same `prepare(targetId)` for its preview and commit.
 
 A slot is a tile or a tab group. Collapse state lives on slots: a collapsed slot keeps its own share as its come-back size while the neighbour that shows its space holds it. In push mode, a fold in the top-level column records its come-back height in pixels (`collapsed.comeBackPx`), so content height changes and edits never resize it.
 

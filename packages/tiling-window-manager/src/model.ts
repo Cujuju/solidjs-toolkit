@@ -6,8 +6,8 @@ export {
   type LayoutHandle, type LayoutRect, type LayoutSlot, type ResizeSnap, type TileLayout, type TileLayoutOptions, type TileSize,
 } from './layout.js';
 export {
-  planInsertion, planMove, planReflow, planTab, tileHitAt, TOO_SMALL, UNAVAILABLE, WOULD_RESIZE,
-  type InsertionPlan, type PlacementMode, type TileHit,
+  planInsertion, planMove, planPlacementAt, planReflow, planTab, tileHitAt, TOO_SMALL, UNAVAILABLE, WOULD_RESIZE,
+  type InsertionPlan, type PlacementMode, type PlacementPlanningOptions, type PlacementTarget, type TileHit,
 } from './plan.js';
 export { addToTabs, appendTile, dock, insertTile, moveTab, removeTile, resizeSplit, setActiveTab, swapTiles } from './tileEdits.js';
 export { normalize } from './tileRepair.js';
