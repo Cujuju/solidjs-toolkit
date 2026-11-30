@@ -1,0 +1,96 @@
+/* ── Solid surface variant ──────────────────────────────────────────────────
+   Opt-in via `surface="solid"`: a plain opaque card instead of the glass shell, using the
+   host's flat theme tokens (dark fallbacks) and re-skinned rows. */
+.cujuju-context-menu--solid {
+  background: var(--color-surface-base, #1a1f2e);
+  border: 1px solid var(--color-border-base, #334155);
+  border-radius: 6px;
+  box-shadow:
+    0 10px 28px -10px rgba(0, 0, 0, 0.7),
+    0 3px 8px -3px rgba(0, 0, 0, 0.5);
+  overflow: hidden;
+  /* Scroll, not clip, under the inline max-height — the solid twin of GlassMenu's scrolling body. */
+  overflow-y: auto;
+  min-width: 220px;
+  padding: 0;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 13px;
+  /* Pin line-height: a host ancestor with `line-height: 0` would collapse the label spans
+   (they carry `overflow: hidden`) to zero height, clipping text to nothing.
+   Belt-and-suspenders with the Portal. */
+  line-height: 1.4;
+  color: var(--color-text-secondary, #94a3b8);
+  user-select: none;
+}
+.cujuju-context-menu--solid .cujuju-context-menu-item {
+  gap: 10px;
+  border-radius: 0;
+  padding: 7px 14px;
+  color: var(--color-text-secondary, #94a3b8);
+  font-size: 13px;
+  font-family: inherit;
+  transition: background 0.1s, color 0.1s;
+}
+.cujuju-context-menu--solid .cujuju-context-menu-item:hover:not(:disabled) {
+  background: var(--color-surface-input, #252d3f);
+}
+.cujuju-context-menu--solid .cujuju-context-menu-item:active:not(:disabled) {
+  background: var(--color-accent-soft, var(--color-surface-input, #252d3f));
+  color: var(--color-text-primary, #e2e8f0);
+}
+.cujuju-context-menu--solid .cujuju-context-menu-item:disabled {
+  color: var(--color-text-dim, #475569);
+  opacity: 0.5;
+}
+.cujuju-context-menu--solid .cujuju-context-menu-item-danger {
+  color: #ef4444;
+}
+.cujuju-context-menu--solid .cujuju-context-menu-item-danger:hover:not(:disabled) {
+  background: rgba(239, 68, 68, 0.12);
+  color: #f87171;
+}
+.cujuju-context-menu--solid .cujuju-context-menu-icon {
+  width: auto;
+  height: auto;
+  min-width: 16px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--color-text-muted, #64748b);
+}
+.cujuju-context-menu--solid .cujuju-context-menu-shortcut {
+  margin-left: 12px;
+  color: var(--color-text-dim, #475569);
+  font-size: 11px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.cujuju-context-menu--solid .cujuju-context-menu-chevron {
+  margin-left: 12px;
+  padding-left: 0;
+  font-size: 11px;
+  opacity: 1;
+  color: var(--color-text-dim, #475569);
+}
+.cujuju-context-menu--solid .cujuju-context-menu-divider {
+  margin: 4px 8px;
+  border-top-color: var(--color-divider-strong, #475569);
+}
+.cujuju-context-menu--solid .cujuju-context-menu-custom {
+  padding: 0;
+  cursor: default;
+}
+/* Search row backs onto the solid card, not the glass chrome token. */
+.cujuju-context-menu--solid .cujuju-context-menu-flyout-search {
+  background: var(--color-surface-base, #1a1f2e);
+}
+.cujuju-context-menu--solid .cujuju-context-menu-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--color-divider-strong, #475569);
+  background: var(--color-surface-input, #252d3f);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-text-primary, #e2e8f0);
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}

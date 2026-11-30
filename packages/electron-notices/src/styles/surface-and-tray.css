@@ -1,0 +1,214 @@
+/* Notice surface. Overlay page: the window is transparent and only notices paint. Inline ([data-inline]): fixed over the app page. */
+
+@layer cujuju-defaults {
+  /* Hosts map their palette onto these through NoticeAppearance.vars (inline on .cuj-notices). */
+  :root {
+    --notice-surface: #1e293b;
+    --notice-sunken: #0f172a;
+    --notice-hover: #2d3548;
+    --notice-text: #e2e8f0;
+    --notice-text-secondary: #94a3b8;
+    --notice-text-muted: #64748b;
+    --notice-border: rgba(255, 255, 255, 0.1);
+    --notice-border-strong: #475569;
+    --notice-accent: #818cf8;
+    --notice-info: #818cf8;
+    --notice-ok: #10b981;
+    --notice-warn: #f59e0b;
+    --notice-error: #ef4444;
+    --notice-shadow: 0 2px 6px rgba(0, 0, 0, 0.5), 0 10px 24px rgba(0, 0, 0, 0.4);
+    --notice-backdrop: rgba(2, 6, 23, 0.6);
+    --notice-font: system-ui, -apple-system, 'Segoe UI', sans-serif;
+    /* Console is the one monospace surface: log lines read as a terminal. */
+    --notice-mono: ui-monospace, 'Cascadia Mono', Consolas, 'SF Mono', Menlo, monospace;
+
+    --notice-text-sm: 13px;
+    --notice-text-body: 12px;
+    --notice-text-xs: 11px;
+    --notice-text-xxs: 10px;
+    --notice-space-1: 2px;
+    --notice-space-2: 4px;
+    --notice-space-3: 6px;
+    --notice-space-4: 8px;
+    --notice-space-5: 10px;
+    --notice-space-6: 12px;
+    --notice-space-7: 14px;
+    --notice-radius-small: 4px;
+    --notice-radius: 6px;
+    --notice-radius-card: 10px;
+    --notice-focus-ring: 2px;
+
+    /* Gap from the taskbar or screen edge; also room for the card shadow. */
+    --notice-edge-gap: 12px;
+    --notice-card-width: 320px;
+    --notice-tray-gap: 8px;
+    --notice-console-width: 400px;
+    --notice-glyph: 24px;
+    /* Nudges the glyph down onto the title's first line. */
+    --notice-glyph-offset: 0px;
+    --notice-dismiss: 22px;
+    /* Tint strength of the glyph tile behind its icon. */
+    --notice-tone-wash: 16%;
+    /* Tone share at a card's start edge, and where across the card the wash has faded out. */
+    --notice-card-wash: 8%;
+    --notice-card-wash-stop: 100%;
+    --notice-title-weight: 600;
+    /* Space between a card's title and body. */
+    --notice-body-gap: 3px;
+    /* Space between the footer rule and its row. */
+    --notice-foot-pad: 5px;
+    --notice-tool-reveal: 150ms;
+    --notice-danger: #ef4444;
+    --notice-danger-subtle: rgba(239, 68, 68, 0.25);
+    --notice-button-height: 28px;
+    /* A timed card stays solid for this share of its duration, then eases to the end opacity. Hover holds it solid. */
+    --notice-life-solid: 0.6;
+    --notice-life-end-opacity: 0.7;
+    /* The timer bar along a timed card's bottom edge: thickness, and its share of the text colour. */
+    --notice-timer-height: 2px;
+    --notice-timer-share: 35%;
+    --notice-console-line: 22px;
+    --notice-console-tag: 7ch;
+    --notice-drip-dot: 6px;
+    /* Decelerates without overshoot, so the morph never pokes past the window. */
+    --notice-drip-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+    --notice-enter-rise: 6px;
+    --notice-enter-ms: 250ms;
+    /* Keep equal to NOTICE_EXIT_MS (NoticeOverlay), which holds the card on screen while this plays. */
+    --notice-exit-ms: 200ms;
+    /* Inline centre placements: cards slide this far in from the edge; side placements slide their full width. */
+    --notice-enter-center-shift: 30px;
+    --notice-tool: 22px;
+    /* Tone share in a sticky card's border and a sticky console line's outline. */
+    --notice-sticky-border: 35%;
+    --notice-sticky-wash: 19%;
+    /* Inline only: above app content; the host raises it over its own overlays if needed. */
+    --notice-z: 9999;
+    /* Inline only: room for host chrome (a title or header bar) above top placements. */
+    --notice-inline-inset-top: 0px;
+  }
+}
+
+html[data-cuj-notices-overlay],
+html[data-cuj-notices-overlay] body {
+  margin: 0;
+  background: transparent;
+  overflow: hidden;
+}
+
+/* Sized by its content, never by the window, which main sizes from this element. Past the work-area height it scrolls. */
+.cuj-notices {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: max-content;
+  max-height: var(--notice-overlay-max-height, none);
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  font-family: var(--notice-font);
+  color: var(--notice-text);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Inline: pinned to the viewport; only painted surfaces take the pointer. */
+/* Scrolls inside the viewport (below host chrome, above the bottom safe area) instead of running past it. */
+.cuj-notices[data-inline] {
+  position: fixed; top: auto; left: auto; z-index: var(--notice-z); pointer-events: none;
+  max-height: calc(100dvh - var(--notice-inline-inset-top) - env(safe-area-inset-bottom, 0px));
+}
+.cuj-notices[data-inline][data-placement^='top'] { top: var(--notice-inline-inset-top); }
+.cuj-notices[data-inline][data-placement^='bottom'] { bottom: env(safe-area-inset-bottom, 0px); }
+.cuj-notices[data-inline][data-placement$='left'] { left: 0; }
+.cuj-notices[data-inline][data-placement$='right'] { right: 0; }
+.cuj-notices[data-inline][data-placement$='center'] { left: 50%; transform: translateX(-50%); }
+.cuj-notices[data-inline] :is(.cuj-notices-card, .cuj-notices-tray-more, .cuj-notices-console, .cuj-notices-drip) { pointer-events: auto; }
+
+/* Zero specificity, so every class rule below wins over the reset. */
+:where(.cuj-notices button) {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  cursor: pointer;
+  text-align: inherit;
+}
+
+:where(.cuj-notices button:focus-visible) {
+  outline: var(--notice-focus-ring) solid var(--notice-accent);
+  outline-offset: calc(-1 * var(--notice-focus-ring));
+}
+
+.cuj-notices-icon {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.cuj-notices-glyph {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: var(--notice-glyph);
+  height: var(--notice-glyph);
+  border-radius: var(--notice-radius);
+  color: var(--_tone);
+  background: color-mix(in srgb, var(--_tone) var(--notice-tone-wash), transparent);
+}
+
+.cuj-notices-time {
+  flex: none;
+  font-size: var(--notice-text-xs);
+  color: var(--notice-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.cuj-notices-dismiss {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: var(--notice-dismiss);
+  height: var(--notice-dismiss);
+  margin-right: var(--notice-space-3);
+  border-radius: var(--notice-radius);
+  color: var(--notice-text-secondary);
+  opacity: 0;
+}
+
+.cuj-notices-console-row:hover .cuj-notices-dismiss,
+.cuj-notices-dismiss:focus-visible { opacity: 1; }
+.cuj-notices-dismiss:hover { background: var(--notice-hover); color: var(--notice-text); }
+
+/* Tray drip */
+/* Border-box with the gap counted in, so cards are exactly --notice-card-width whatever box model the host page sets. */
+.cuj-notices-tray {
+  display: flex;
+  flex-direction: column;
+  gap: var(--notice-tray-gap);
+  box-sizing: border-box;
+  width: calc(var(--notice-card-width) + 2 * var(--notice-edge-gap));
+  padding: var(--notice-edge-gap);
+}
+
+/* Inline only: never wider than the app window. The overlay window is sized from this element, so a viewport width there would size itself. */
+.cuj-notices[data-inline] .cuj-notices-tray { max-width: 100vw; }
+
+/* Bottom placements: an overflowing stack starts scrolled to its bottom, where the newest card sits. */
+.cuj-notices[data-placement^='bottom'] { display: flex; flex-direction: column-reverse; }
+
+/* Top placements: newest nearest the top edge, the fold counter farthest from it. */
+[data-placement^='top'] .cuj-notices-tray { flex-direction: column-reverse; }
+
+.cuj-notices-tray-more {
+  display: flex;
+  justify-content: space-between;
+  padding: 0 var(--notice-space-4);
+  font-size: var(--notice-text-xs);
+  color: var(--notice-text-secondary);
+}
+
+.cuj-notices-tray-more button { color: var(--notice-accent); }

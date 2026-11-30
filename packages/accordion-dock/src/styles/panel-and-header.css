@@ -1,0 +1,244 @@
+/* ── Panel ──────────────────────────────────────────────────────────────── */
+
+.acc-panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  /* Anchor for the absolutely-positioned splitter on the trailing edge. */
+  position: relative;
+}
+
+/* ── Splitter ───────────────────────────────────────────────────────────── */
+
+.acc-splitter {
+  position: absolute;
+  z-index: 2;
+  background: transparent;
+  transition: background var(--acc-duration) ease;
+  /* The browser must not claim the gesture for scrolling: without this a touch drag pans
+   the page, `pointercancel` fires, and resize is silently mouse-only. */
+  touch-action: none;
+}
+
+/* Focusable now (see Splitter.tsx), so it needs a visible ring. `:focus-visible`, so a
+   pointer grab does not leave one behind. */
+.acc-splitter:focus-visible {
+  background: var(--acc-accent);
+  outline: var(--acc-focus-ring-width) solid var(--acc-accent);
+  /* Outset, unlike the shared default: the handle is only `--acc-splitter-hit` wide, so an
+   inset ring would be invisible at the moment it matters. */
+  outline-offset: 0;
+}
+
+.acc-splitter:hover,
+.acc-group[data-resizing='true'] .acc-splitter {
+  background: var(--acc-accent);
+}
+
+/* Horizontal: a vertical hairline on the column's trailing edge. The handle is wider but
+   centred on the boundary, so the grab target is forgiving without a thick line. */
+.acc-group[data-orientation='horizontal'] .acc-splitter {
+  top: 0;
+  bottom: 0;
+  width: var(--acc-splitter-hit);
+  cursor: col-resize;
+}
+
+/* STAYS PHYSICAL. See DESIGN_NOTES.md § src/styles.css:609. */
+.acc-group[data-orientation='horizontal'][data-rail-side='left'] .acc-splitter {
+  right: calc(-1 * var(--_acc-splitter-overhang));
+}
+
+.acc-group[data-orientation='horizontal'][data-rail-side='right'] .acc-splitter {
+  left: calc(-1 * var(--_acc-splitter-overhang));
+}
+
+/* Vertical: a horizontal hairline on the bottom edge. Logical only because it is
+   SYMMETRIC — both inline edges get 0, so the spellings agree and this states intent. */
+.acc-group[data-orientation='vertical'] .acc-splitter {
+  inset-inline: 0;
+  height: var(--acc-splitter-hit);
+  bottom: calc(-1 * var(--_acc-splitter-overhang));
+  cursor: row-resize;
+}
+
+/* A live resize must not leave the pointer painting a text selection across every
+   panel it crosses. */
+.acc-group[data-resizing='true'] {
+  user-select: none;
+}
+
+/* ── Reorder drag ───────────────────────────────────────────────────────── */
+
+/* Applied by the reorder primitive to the item under the pointer. Lifted above its
+   neighbours and dimmed slightly so the insertion gap reads as a gap. */
+.reorder-active {
+  z-index: 5;
+  opacity: 0.9;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+}
+
+/* Separator on the JOIN, not each panel's bottom edge. `:last-of-type` cannot strip the
+   trailing rule: the group's filler is also a div, so the last panel never is. */
+.acc-group[data-orientation='vertical'] > .acc-panel + .acc-panel {
+  border-top: 1px solid var(--acc-border);
+}
+
+/* Fill mode sizing: open panels split the leftover space evenly; a collapsed
+   panel is exactly its header bar. */
+.acc-group[data-orientation='vertical'][data-mode='fill'] > .acc-panel[data-open='true'] {
+  flex: 1 1 0;
+}
+
+.acc-group[data-orientation='vertical'][data-mode='fill'] > .acc-panel[data-open='false'] {
+  flex: 0 0 auto;
+}
+
+/* Horizontal: a collapsed panel has no on-screen presence at all — its activator is
+   the rail button, which the GROUP renders. */
+.acc-group[data-orientation='horizontal'] > .acc-panel[data-open='false'] {
+  display: none;
+}
+
+/* Column separators sit on each column's RAIL-FACING side, and the column against the rail drops its own. See DESIGN_NOTES.md § src/styles.css:671. */
+/* STAYS PHYSICAL, like the rail's own border: "rail-facing" is decided by
+   `data-rail-side`. The `data-col-first` reset clears both sides, so no direction branch. */
+.acc-group[data-orientation='horizontal'][data-rail-side='left'] > .acc-panel {
+  border-left: 1px solid var(--acc-border);
+}
+
+.acc-group[data-orientation='horizontal'][data-rail-side='right'] > .acc-panel {
+  border-right: 1px solid var(--acc-border);
+}
+
+.acc-group[data-orientation='horizontal'] > .acc-panel[data-col-first='true'] {
+  border-left: 0;
+  border-right: 0;
+}
+
+.acc-group[data-orientation='horizontal'][data-mode='fill'] > .acc-panel[data-open='true'] {
+  flex: 1 1 0;
+  min-width: var(--acc-col-min-width);
+}
+
+.acc-group[data-orientation='horizontal'][data-mode='natural'] > .acc-panel[data-open='true'] {
+  flex: 0 0 var(--acc-col-width);
+}
+
+/* A leaf is the end of the chain, so it gets a slightly recessed surface — the
+   visual cue that it is a destination rather than another folder to walk into. */
+/* The cards selector outranks `appearance="cards"`'s panel background, which would
+   otherwise repaint the leaf like every folder card. */
+.acc-leaf,
+.acc-group[data-appearance='cards'] > .acc-panel.acc-leaf {
+  background: color-mix(in srgb, var(--acc-bg) 82%, #000);
+}
+
+/* ── Header (vertical) ──────────────────────────────────────────────────── */
+
+.acc-header-row {
+  display: flex;
+  align-items: center;
+  gap: var(--acc-gap-sm);
+  flex: 0 0 auto;
+  min-height: var(--acc-header-height);
+  /* Symmetric, so logical and physical agree — spelled logically to say "the two
+     text edges", which is what --acc-header-pad-x is measuring. */
+  padding-block: 0;
+  padding-inline: var(--acc-header-pad-x);
+  background: var(--acc-header-bg);
+  transition: background var(--acc-duration) ease;
+}
+
+.acc-header-row:hover {
+  background: var(--acc-header-bg-hover);
+}
+
+/* A closed header. The base rule already paints `--acc-header-bg`; this exists only so the
+   closed state can be toned separately, and is a no-op at the token's default. */
+.acc-panel[data-open='false'] > .acc-header-row {
+  background: var(--acc-header-bg-closed);
+}
+
+/* ...and the hover this would otherwise EAT: the closed rule outranks `:hover`, leaving a collapsed header with no feedback. See DESIGN_NOTES.md § src/styles.css:738. */
+.acc-panel[data-open='false'] > .acc-header-row:hover {
+  background: var(--acc-header-bg-hover);
+}
+
+.acc-panel[data-open='true'] > .acc-header-row {
+  background: var(--acc-header-bg-open);
+}
+
+.acc-header {
+  display: flex;
+  align-items: center;
+  gap: var(--acc-gap);
+  flex: 1 1 auto;
+  min-width: 0;
+  height: var(--acc-header-height);
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  /* LOGICAL. A UA stylesheet centres button text; this makes a header read as a label.
+   "Where the label starts" is reading order, so it follows the document direction. */
+  text-align: start;
+  cursor: pointer;
+}
+
+.acc-header:focus {
+  outline: none;
+}
+
+.acc-header:focus-visible {
+  outline: var(--acc-focus-ring-width) solid var(--acc-accent);
+  outline-offset: var(--acc-focus-ring-offset);
+}
+
+.acc-chevron {
+  width: var(--acc-icon-size);
+  height: var(--acc-icon-size);
+  flex: 0 0 auto;
+  color: var(--acc-text-muted);
+  transition: transform var(--acc-duration) ease, color var(--acc-duration) ease;
+}
+
+.acc-panel[data-open='true'] > .acc-header-row .acc-chevron {
+  transform: rotate(90deg);
+  color: var(--acc-text);
+}
+
+/* RTL: a collapsed chevron points at the edge the content unfolds from — right in RTL.
+   See DESIGN_NOTES.md § src/styles.css:795. */
+.acc-chevron:dir(rtl) {
+  transform: scaleX(-1);
+}
+
+.acc-icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+  color: var(--acc-text-muted);
+}
+
+.acc-title {
+  font-size: var(--acc-title-size);
+  font-weight: var(--acc-title-weight);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.acc-count {
+  flex: 0 0 auto;
+  font-size: var(--acc-badge-size);
+  font-variant-numeric: tabular-nums;
+  color: var(--acc-text-muted);
+  background: rgba(255, 255, 255, 0.07);
+  border-radius: var(--acc-pill-radius);
+  padding-block: 0;
+  padding-inline: var(--acc-badge-pad-x);
+  line-height: var(--acc-badge-line);
+}

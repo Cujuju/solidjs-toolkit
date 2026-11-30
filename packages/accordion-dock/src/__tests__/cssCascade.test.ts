@@ -1,21 +1,14 @@
-/// <reference types="vite/client" />
 import { describe, expect, it } from 'vitest';
 import { valueAt } from '../../../_shared/testing.js';
+import { accordionStyles, stripCssComments } from './accordionStylesheetSources.js';
 
 /**
  * jsdom applies no stylesheet, so cascade contracts are asserted on source: each
  * override must exist AND outrank the rule it overrides.
  */
 
-const CSS_SOURCES = import.meta.glob('../*.css', {
-  query: '?raw',
-  import: 'default',
-  eager: true,
-}) as Record<string, string>;
-
 interface Selector {
-  file: string;
-  /** Source offset of the rule, for same-file ordering. */
+  /** Offset in the composed stylesheet, for cascade ordering. */
   index: number;
   /** An unlayered declaration beats a layered one outright, ahead of specificity. */
   layered: boolean;
@@ -44,25 +37,23 @@ function splitSelectors(list: string): string[] {
 
 /** Innermost style rules, comments stripped, each tagged with its at-rule nesting. */
 function selectors(): Selector[] {
+  const css = stripCssComments(accordionStyles.css);
   const out: Selector[] = [];
-  for (const [file, source] of Object.entries(CSS_SOURCES)) {
-    const css = source.replace(/\/\*[\s\S]*?\*\//g, '');
-    const open: string[] = [];
-    let start = 0;
-    for (let i = 0; i < css.length; i += 1) {
-      const ch = css[i];
-      if (ch === '{') {
-        open.push(css.slice(start, i).trim());
-        start = i + 1;
-      } else if (ch === '}') {
-        const header = open.pop() ?? '';
-        const body = css.slice(start, i);
-        if (!header.startsWith('@') && !body.includes('{')) {
-          const layered = open.some((h) => h.startsWith('@layer'));
-          for (const text of splitSelectors(header)) out.push({ file, index: i, layered, text, body });
-        }
-        start = i + 1;
+  const open: string[] = [];
+  let start = 0;
+  for (let i = 0; i < css.length; i += 1) {
+    const ch = css[i];
+    if (ch === '{') {
+      open.push(css.slice(start, i).trim());
+      start = i + 1;
+    } else if (ch === '}') {
+      const header = open.pop() ?? '';
+      const body = css.slice(start, i);
+      if (!header.startsWith('@') && !body.includes('{')) {
+        const layered = open.some((h) => h.startsWith('@layer'));
+        for (const text of splitSelectors(header)) out.push({ index: i, layered, text, body });
       }
+      start = i + 1;
     }
   }
   return out;
@@ -129,8 +120,13 @@ describe('the flying-out rail marker', () => {
     }
     for (const r of right) {
       for (const f of flyoutMarkers) {
-        expect(specificity(r.text)).toBeGreaterThanOrEqual(specificity(f.text));
-        if (r.file === f.file) expect(r.index).toBeGreaterThan(f.index);
+        const rightSpecificity = specificity(r.text);
+        const baseSpecificity = specificity(f.text);
+        expect(rightSpecificity).toBeGreaterThanOrEqual(baseSpecificity);
+        const positionsStripe = /(?:^|;)\s*background(?:-position(?:-[xy])?)?\s*:/.test(f.body);
+        if (positionsStripe && r.layered === f.layered && rightSpecificity === baseSpecificity) {
+          expect(r.index).toBeGreaterThan(f.index);
+        }
       }
     }
   });

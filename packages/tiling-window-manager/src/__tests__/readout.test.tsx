@@ -4,12 +4,12 @@ import { cleanup, fireEvent, render } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { computeTileLayout } from '../layout.js';
-import css from '../styles.css?raw';
 import { percentTenths } from '../ResizeReadout.js';
 import { GUIDE_SNAP_PX, nearestGuide, resizeGuides } from '../resizeGuides.js';
 import { TilingWorkspace } from '../TilingWorkspace.js';
 import type { TileNode, TileSplit } from '../tileTree.js';
 import { valueAt } from '../../../_shared/testing.js';
+import { workspaceStylesheetCss as css } from './workspaceStylesheet.js';
 
 const WIDTH = 410;
 const HEIGHT = 300;

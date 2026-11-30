@@ -1,0 +1,118 @@
+/* The timer bar's remaining length. Registered so it animates; zero by default, so untimed cards show no bar. */
+@property --_timer-left { syntax: '<percentage>'; inherits: false; initial-value: 0%; }
+
+/* Animation slots: enter, life fade, exit, timer. Fixed positions, so adding the exit never restarts the others. */
+/* Background layers: the timer bar, then the tone wash. The bar is the card's own paint, so it snaps to pixels with the border;
+   clipped to the padding box, it sits inside the border and follows its inner curve. */
+.cuj-notices-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--notice-space-4);
+  padding: var(--notice-space-5) var(--notice-space-7);
+  box-sizing: border-box;
+  border-radius: var(--notice-radius-card);
+  background-color: var(--notice-surface);
+  background-image:
+    linear-gradient(color-mix(in srgb, var(--notice-text) var(--notice-timer-share), transparent), color-mix(in srgb, var(--notice-text) var(--notice-timer-share), transparent)),
+    linear-gradient(to right, color-mix(in srgb, var(--_tone) var(--notice-card-wash), transparent), transparent var(--notice-card-wash-stop));
+  background-size: var(--_timer-left) var(--notice-timer-height), auto;
+  background-position: left bottom, 0 0;
+  background-repeat: no-repeat, repeat;
+  background-origin: padding-box, padding-box;
+  background-clip: padding-box, border-box;
+  border: 1px solid var(--notice-border);
+  box-shadow: var(--notice-shadow);
+  cursor: pointer;
+  animation-name: cuj-notices-card-in, none, none, none;
+  animation-duration: var(--notice-enter-ms), calc(var(--_life, 0ms) * (1 - var(--notice-life-solid))), var(--notice-exit-ms), var(--_life, 0ms);
+  animation-delay: 0ms, calc(var(--_life, 0ms) * var(--notice-life-solid) - var(--_spent, 0ms)), 0ms, calc(-1 * var(--_spent, 0ms));
+  animation-timing-function: ease-out, linear, ease-in, linear;
+  animation-fill-mode: both, forwards, forwards, forwards;
+}
+
+.cuj-notices-card[data-life] { animation-name: cuj-notices-card-in, cuj-notices-card-life, none, cuj-notices-card-timer; }
+.cuj-notices-card[data-leaving] { animation-name: cuj-notices-card-in, none, cuj-notices-card-out, none; pointer-events: none; }
+.cuj-notices-card[data-life][data-leaving] { animation-name: cuj-notices-card-in, cuj-notices-card-life, cuj-notices-card-out, cuj-notices-card-timer; }
+/* Hover holds every timer (queue.pause), so the life fade and the bar pause and every card shows solid. Important beats the animation. */
+.cuj-notices:hover .cuj-notices-card { animation-play-state: running, paused, running, paused; filter: none !important; }
+.cuj-notices-card[data-sticky] { border-color: color-mix(in srgb, var(--_tone) var(--notice-sticky-border), var(--notice-border)); }
+
+/* Inline cards slide in from their screen edge; the overlay window is cut to the cards, so there they only fade. Layered: the token contract keeps custom properties there. */
+@layer cujuju-defaults {
+  .cuj-notices[data-inline][data-placement$='right'] .cuj-notices-card { --_enter-from: translateX(100%); }
+  .cuj-notices[data-inline][data-placement$='left'] .cuj-notices-card { --_enter-from: translateX(-100%); }
+  .cuj-notices[data-inline][data-placement='top-center'] .cuj-notices-card { --_enter-from: translateY(calc(-1 * var(--notice-enter-center-shift))); }
+  .cuj-notices[data-inline][data-placement='bottom-center'] .cuj-notices-card { --_enter-from: translateY(var(--notice-enter-center-shift)); }
+}
+
+.cuj-notices-card-head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--notice-space-5);
+  min-width: 0;
+  cursor: inherit;
+}
+
+.cuj-notices-card-head > .cuj-notices-glyph { margin-top: var(--notice-glyph-offset); }
+
+.cuj-notices-card-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--notice-body-gap);
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.cuj-notices-card-title { font-size: var(--notice-text-sm); font-weight: var(--notice-title-weight); }
+.cuj-notices-card-body { font-size: var(--notice-text-xs); color: var(--notice-text-secondary); }
+
+.cuj-notices-card-content { min-width: 0; font-size: var(--notice-text-body); }
+
+/* Host meta on the left, tools on the right; tools show on hover, a pressed one stays lit. */
+.cuj-notices-card-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--notice-space-5);
+  margin-top: var(--notice-space-1);
+  padding-top: var(--notice-foot-pad);
+  border-top: 1px solid var(--notice-border);
+}
+
+.cuj-notices-card-meta { flex: 1; min-width: 0; }
+.cuj-notices-card-tools { flex: none; display: flex; align-items: center; gap: var(--notice-space-1); }
+.cuj-notices-card-tools .cuj-notices-tool { opacity: 0; pointer-events: none; transition: opacity var(--notice-tool-reveal) ease; }
+.cuj-notices-card:is(:hover, :focus-within) .cuj-notices-card-tools .cuj-notices-tool,
+.cuj-notices-card-tools .cuj-notices-tool[aria-pressed='true'] { opacity: 1; pointer-events: auto; }
+
+.cuj-notices-tool {
+  display: grid;
+  place-items: center;
+  min-width: var(--notice-tool);
+  height: var(--notice-tool);
+  border-radius: var(--notice-radius-small);
+  color: var(--notice-text-muted);
+}
+
+.cuj-notices-tool:hover { color: var(--notice-text); }
+.cuj-notices-tool[aria-pressed='true'] { color: var(--notice-accent); }
+.cuj-notices-tool-text { padding: 0 var(--notice-space-3); font-size: var(--notice-text-xs); font-weight: 600; }
+
+.cuj-notices-card-buttons { display: flex; align-items: center; gap: var(--notice-space-4); margin-top: var(--notice-space-2); }
+
+.cuj-notices-action {
+  display: inline-flex;
+  align-items: center;
+  height: var(--notice-button-height);
+  padding: 0 var(--notice-space-6);
+  border-radius: var(--notice-radius-small);
+  font-size: var(--notice-text-xs);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  border: 1px solid var(--notice-border);
+}
+
+.cuj-notices-action[data-variant='danger'] { color: var(--notice-danger); border-color: var(--notice-danger-subtle); }
+.cuj-notices-action[data-variant='danger']:hover { background: var(--notice-danger-subtle); }

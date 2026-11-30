@@ -1,10 +1,14 @@
 /// <reference types="vite/client" />
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { expandStylesheets } from '../../../_shared/testing.js';
 
 // Read as TEXT through Vite (needs `css: true` in vitest.config — the default stub is empty).
-const MENU_CSS = Object.values(
-  import.meta.glob('../context-menu.css', { query: '?raw', import: 'default', eager: true }),
-)[0] as string;
+const { css: MENU_CSS } = expandStylesheets(
+  import.meta.glob<string>(['../context-menu.css', '../styles/*.css'], {
+    query: '?raw', import: 'default', eager: true,
+  }),
+  ['../context-menu.css'],
+);
 const GLASS_CSS = Object.values(
   import.meta.glob('../../../glass/src/glass.css', { query: '?raw', import: 'default', eager: true }),
 )[0] as string;

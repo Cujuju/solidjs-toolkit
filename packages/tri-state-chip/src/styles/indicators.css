@@ -1,0 +1,154 @@
+/* ── Glyph-free indicators: state carried without a text character, so chip width equals
+   its label in every state. */
+
+/* strike / marks — a pseudo-element line (not line-through) so it can carry a knockout
+   band of surface colour, floating clear of the glyphs. */
+.ctc-chip[data-indicator="strike"] .ctc-chip-label,
+.ctc-chip[data-indicator="cut"] .ctc-chip-label,
+.ctc-chip[data-indicator="marks"] .ctc-chip-label {
+  position: relative;
+}
+.ctc-chip[data-indicator="strike"][data-state="excluded"] .ctc-chip-label::after,
+.ctc-chip[data-indicator="marks"][data-state="excluded"] .ctc-chip-label::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  /* Auto-margin centring, not translateY(-50%): transforms skip pixel snapping, so at
+       125%/150% scaling a 1px line smeared across two rows. */
+  inset-block: 0;
+  margin-block: auto;
+  height: var(--ctc-strike-thickness);
+  background: currentColor;
+  /* The KNOCKOUT: spread shadow in chip colour above the label's text erases glyphs
+       around the line. */
+  box-shadow: 0 0 0 var(--ctc-strike-knockout-width) var(--ctc-strike-knockout);
+}
+
+/* Hover repaints the chip a step stronger, so the knockout has to follow or it
+   reads as a dark bar sitting across the label. */
+.ctc-chip[data-indicator="strike"][data-state="excluded"]:hover:not(:disabled) .ctc-chip-label::after,
+.ctc-chip[data-indicator="marks"][data-state="excluded"]:hover:not(:disabled) .ctc-chip-label::after {
+  box-shadow: 0 0 0 var(--ctc-strike-knockout-width) var(--ctc-strike-knockout-hover);
+}
+/* cut — strike geometry, but the band IS the knockout: it erases glyph rows and draws
+   no line. */
+.ctc-chip[data-indicator="cut"][data-state="excluded"] .ctc-chip-label::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  /* See the strike rule above: layout centring, not a transform, so the band
+     lands on the device grid instead of smearing across two rows. */
+  inset-block: 0;
+  margin-block: auto;
+  height: var(--ctc-cut-thickness);
+  background: var(--ctc-strike-knockout);
+}
+
+.ctc-chip[data-indicator="cut"][data-state="excluded"]:hover:not(:disabled) .ctc-chip-label::after {
+  background: var(--ctc-strike-knockout-hover);
+}
+
+/* marks also underlines included, so include vs neutral isn't colour-only (WCAG 1.4.1). */
+.ctc-chip[data-indicator="marks"][data-state="included"] .ctc-chip-label {
+  text-decoration: underline;
+  text-underline-offset: var(--ctc-underline-offset);
+  text-decoration-thickness: var(--ctc-underline-thickness);
+}
+
+/* hatch — `::before` tape (chip background holds the state fill). Label is
+   position:relative, z-index auto: tape-z 0 paints behind it (tree order), 1 across.
+   Negative escapes behind the chip. */
+.ctc-chip[data-indicator="hatch"] {
+  position: relative;
+}
+.ctc-chip[data-indicator="hatch"] .ctc-chip-label {
+  position: relative;
+}
+.ctc-chip[data-indicator="hatch"][data-state="excluded"]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: var(--ctc-hatch-tape-z);
+  border-radius: inherit;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    var(--ctc-hatch-angle),
+    var(--ctc-hatch-color) 0,
+    var(--ctc-hatch-color) var(--ctc-hatch-stripe-width),
+    transparent var(--ctc-hatch-stripe-width),
+    transparent calc(var(--ctc-hatch-stripe-width) + var(--ctc-hatch-gap-width))
+  );
+}
+
+/* Hover strengthens the tape in step with the chip's own fill, so the stripes
+   do not wash out as the background underneath them comes up. */
+.ctc-chip[data-indicator="hatch"][data-state="excluded"]:hover:not(:disabled)::before {
+  background: repeating-linear-gradient(
+    var(--ctc-hatch-angle),
+    var(--ctc-hatch-color-hover) 0,
+    var(--ctc-hatch-color-hover) var(--ctc-hatch-stripe-width),
+    transparent var(--ctc-hatch-stripe-width),
+    transparent calc(var(--ctc-hatch-stripe-width) + var(--ctc-hatch-gap-width))
+  );
+}
+
+/* badge — a small disc pinned to the top-inline-end corner, out of flow. The
+   glyph text lives in `content`, so it never touches `textContent`. */
+.ctc-chip[data-indicator="badge"] {
+  position: relative;
+}
+.ctc-chip[data-indicator="badge"][data-state="included"]::after,
+.ctc-chip[data-indicator="badge"][data-state="excluded"]::after {
+  position: absolute;
+  top: calc(var(--ctc-badge-size) / -2);
+  inset-inline-end: calc(var(--ctc-badge-size) / -3);
+  width: var(--ctc-badge-size);
+  height: var(--ctc-badge-size);
+  border-radius: 50%;
+  font-size: calc(var(--ctc-badge-size) * 0.7);
+  line-height: var(--ctc-badge-size);
+  text-align: center;
+  color: var(--ctc-badge-text);
+  pointer-events: none;
+}
+.ctc-chip[data-indicator="badge"][data-state="included"]::after {
+  content: "✓";
+  background: var(--ctc-color-included);
+}
+.ctc-chip[data-indicator="badge"][data-state="excluded"]::after {
+  content: "✗";
+  background: var(--ctc-color-excluded);
+}
+
+/* rail — inset shadow, so no layout. Shadow offsets are physical, so x flips under
+   :dir(rtl) to stay on inline-start. */
+.ctc-chip[data-indicator="rail"][data-state="included"] {
+  box-shadow: inset var(--ctc-rail-width) 0 0 var(--ctc-color-included);
+}
+.ctc-chip[data-indicator="rail"][data-state="excluded"] {
+  box-shadow: inset var(--ctc-rail-width) 0 0 var(--ctc-color-excluded);
+}
+.ctc-chip[data-indicator="rail"][data-state="included"]:dir(rtl) {
+  box-shadow: inset calc(-1 * var(--ctc-rail-width)) 0 0 var(--ctc-color-included);
+}
+.ctc-chip[data-indicator="rail"][data-state="excluded"]:dir(rtl) {
+  box-shadow: inset calc(-1 * var(--ctc-rail-width)) 0 0 var(--ctc-color-excluded);
+}
+
+/* tint: base background/colour rules alone carry the state. */
+
+.ctc-chip:disabled {
+  cursor: not-allowed;
+  opacity: var(--ctc-disabled-opacity);
+}
+
+.ctc-chip:focus-visible {
+  outline: var(--ctc-focus-ring);
+  outline-offset: var(--ctc-focus-ring-offset);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ctc-chip {
+    transition: none !important;
+  }
+}

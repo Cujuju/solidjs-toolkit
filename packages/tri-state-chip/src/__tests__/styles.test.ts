@@ -1,15 +1,18 @@
 /// <reference types="vite/client" />
 import { describe, it, expect } from 'vitest';
-import { valueAt } from '../../../_shared/testing.js';
+import { expandStylesheets, valueAt } from '../../../_shared/testing.js';
 
 /**
  * jsdom resolves neither `transform` nor `box-shadow` from a sheet, so these direction
  * contracts read styles.css source (as accordion-dock's cssCascade test does).
  */
 
-const CHIP_CSS = Object.values(
-  import.meta.glob('../styles.css', { query: '?raw', import: 'default', eager: true }),
-)[0] as string;
+const { css: CHIP_CSS } = expandStylesheets(
+  import.meta.glob<string>(['../styles.css', '../styles/*.css'], {
+    query: '?raw', import: 'default', eager: true,
+  }),
+  ['../styles.css'],
+);
 
 interface Rule {
   selector: string;

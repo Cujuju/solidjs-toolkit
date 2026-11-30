@@ -1,0 +1,79 @@
+/* ── Appearance: cards ────────────────────────────────────────────────────────
+   PURELY CHROME: nothing here changes behaviour, and every rule is keyed on
+   `[data-appearance='cards']`. See DESIGN_NOTES.md § src/styles.css:1297. */
+
+@layer cujuju-defaults {
+  .acc-group[data-appearance='cards'] {
+    /* The handle sits mid-gap: half a gap further out. */
+    --_acc-splitter-overhang: calc(var(--acc-splitter-hit) / 2 + var(--acc-card-gap) / 2);
+  }
+}
+
+.acc-group[data-appearance='cards'] {
+  /* A frame around a row of framed cards is doubled chrome. The group keeps its layout job
+   and gives up decoration; the host's background is what separates the cards. */
+  border: 0;
+  background: transparent;
+  /* The divider. Applied on the group so it follows the main axis in either orientation, and
+   so flex `order` cannot move a panel away from its gap. */
+  gap: var(--acc-card-gap);
+}
+
+/* The card itself. `overflow: hidden` would clip the header to these corners and is WRONG:
+   the splitter sits outside the panel's box, so clipping deletes the resize handle. */
+.acc-group[data-appearance='cards'] > .acc-panel {
+  border: 1px solid var(--acc-border);
+  border-radius: var(--acc-radius);
+  background: var(--acc-bg);
+}
+
+/* Card gaps already separate panels; suppress separators that would double borders or remove the rail-adjacent card border. See DESIGN_NOTES.md § src/styles.css:1335. */
+.acc-group[data-appearance='cards'][data-orientation='vertical'] > .acc-panel + .acc-panel {
+  border: 1px solid var(--acc-border);
+}
+
+.acc-group[data-appearance='cards'][data-orientation='horizontal'] > .acc-panel,
+.acc-group[data-appearance='cards'][data-orientation='horizontal']
+  > .acc-panel[data-col-first='true'] {
+  border: 1px solid var(--acc-border);
+}
+
+/* ── Header corners ──────────────────────────────────────────────────────────
+   Both bars paint a background at the card's leading edge, so a square corner fills
+   the radius and the card reads as notched. */
+.acc-group[data-appearance='cards'] > .acc-panel > .acc-header-row,
+.acc-group[data-appearance='cards'] > .acc-panel > .acc-col-bar {
+  border-top-left-radius: var(--acc-radius);
+  border-top-right-radius: var(--acc-radius);
+}
+
+/* A CLOSED panel is nothing but its header, so the header IS the card and owns
+   all four corners. */
+.acc-group[data-appearance='cards'] > .acc-panel[data-open='false'] > .acc-header-row {
+  border-radius: var(--acc-radius);
+}
+
+/* The rail stays FLUSH and is not a card: it never opens and holds no content. See
+   DESIGN_NOTES.md § src/styles.css:1368. */
+.acc-group[data-appearance='cards'][data-rail-side='left'] > .acc-rail,
+.acc-group[data-appearance='cards'][data-rail-side='right'] > .acc-rail {
+  border-inline: 0;
+  background: transparent;
+}
+
+/* In cards, splitter handles move into the gap where the visible divide sits. See DESIGN_NOTES.md § src/styles.css:1388. */
+.acc-group[data-appearance='cards'][data-orientation='horizontal'][data-rail-side='left']
+  .acc-splitter {
+  right: calc(-1 * var(--_acc-splitter-overhang));
+}
+
+.acc-group[data-appearance='cards'][data-orientation='horizontal'][data-rail-side='right']
+  .acc-splitter {
+  left: calc(-1 * var(--_acc-splitter-overhang));
+}
+
+.acc-group[data-appearance='cards'][data-orientation='vertical'] .acc-splitter {
+  bottom: calc(-1 * var(--_acc-splitter-overhang));
+}
+
+/* FLYOUTS ARE UNCHANGED, and that is the point: `.acc-flyout`'s elevation is what says it floats above the docked cards. See DESIGN_NOTES.md § src/styles.css:1408. */

@@ -15,6 +15,8 @@ export default defineConfig({
     open: true,
   },
   test: {
+    // The packaging contract reads stylesheet imports from raw CSS.
+    css: true,
     // Playwright specs in e2e/ match vitest's default include and would otherwise be collected.
     include: ['src/__tests__/**/*.test.ts'],
   },

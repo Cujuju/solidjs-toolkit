@@ -82,7 +82,7 @@ or `onClose` is supplied. `null`, `undefined`, a boolean and the empty string
 count as omitted for `title`/`headerAction`, so a `label() ?? ''` caller gets
 no header. If all three are omitted, no header element is
 emitted at all and `GlassMenu` is a bare glass surface wrapping
-`children` — see the [headerless recipe](#headless-surface-option-list--context-menu--info-panel).
+`children` — see the [headerless recipe](RECIPES.md#headerless-surface-option-list--context-menu--info-panel).
 
 ## Props
 
@@ -98,182 +98,31 @@ content). Every attribute not in the table below — `ref`, `style`,
 | `headerAction` | `JSX.Element?` | — | Node rendered in the header between the title and the close button — e.g. a "Clear" action. |
 | `onClose` | `() => void`? | — | Close-button handler. The close button renders **only** when this is provided. `GlassMenu` does not close itself — this is a callback into caller-owned state. |
 | `headerDivider` | `boolean?` | `true` | Hairline `border-bottom` under the header. Pass `false` for a flush header (e.g. an option list where a header-to-body rule reads as clutter). |
-| `surface` | `'glass' \| 'plain'`? | `'glass'` | Panel treatment. `'plain'` is a solid panel in the host's own colours — no blur, tint or white-on-smoke palette. See [Plain surface](#plain-surface--surfaceplain). |
+| `surface` | `'glass' \| 'plain'`? | `'glass'` | Panel treatment. `'plain'` is a solid panel in the host's own colours — no blur, tint or white-on-smoke palette. See [Plain surface](RECIPES.md#plain-surface--surfaceplain). |
 | `overflow` | `'hidden' \| 'visible'`? | `'hidden'` | Root `overflow`. `'hidden'` clips edge-to-edge body content (full-width row hovers, etc.) to the rounded corners. `'visible'` unclips the root only: header content may paint past the surface edge. The body stays a scroll container (`overflow-y: auto` forces `overflow-x: auto`), so body descendants that must escape — submenus, popovers — need a Portal. |
 | `children` | `JSX.Element?` | — | Body content. Rendered inside `.cujuju-glass-menu-body`. |
-| `ref` | `HTMLDivElement \| (el) => void` | — | Forwarded to the root. Use it to measure the surface, or to set the `popover` attribute (see [recipe](#as-the-positioned-popover-element)). |
+| `ref` | `HTMLDivElement \| (el) => void` | — | Forwarded to the root. Use it to measure the surface, or to set the `popover` attribute (see [recipe](RECIPES.md#as-the-positioned-popover-element)). |
 | ...rest | `JSX.HTMLAttributes<HTMLDivElement>` | — | `style`, `class`, `role`, `aria-*`, `data-*`, handlers — all forwarded to the root. A caller `class` / `classList` is merged into the root's class string. Class order does not affect the cascade: at equal specificity the later stylesheet wins, so raise specificity or override the custom properties the stylesheet reads (e.g. `--radius-md`). |
 
 ## Recipes
 
-### Titled panel
+[GlassMenu recipes](RECIPES.md)
 
-The full shell: header with a title, an action slot, and a close
-button, above a scrollable body.
+### [Titled panel](RECIPES.md#titled-panel)
 
-```tsx
-<GlassMenu
-  title="Downloads"
-  headerAction={<button onClick={cancelAll}>Cancel all</button>}
-  onClose={() => setOpen(false)}
->
-  <DownloadList />
-</GlassMenu>
-```
+### [Headerless surface (option list / context menu / info panel)](RECIPES.md#headerless-surface-option-list--context-menu--info-panel)
 
-### Headerless surface (option list / context menu / info panel)
+### [As the positioned popover element](RECIPES.md#as-the-positioned-popover-element)
 
-Omit `title`, `headerAction`, and `onClose` (or pass `null`/`''`) — no header is rendered and
-`GlassMenu` is a bare glass container. This is the right shape for a
-dropdown option list, a context menu, or a **purely visual information
-panel**.
+### [Scrollable body with a constrained height](RECIPES.md#scrollable-body-with-a-constrained-height)
 
-```tsx
-// Option list
-<GlassMenu role="listbox" aria-label="Sort by">
-  <Option ... />
-</GlassMenu>
+### [Block-content title](RECIPES.md#block-content-title)
 
-// Purely visual info panel — no menu/listbox semantics
-<GlassMenu role="region" aria-label="Sync status">
-  <SyncStats />
-</GlassMenu>
-```
+### [Internal scroll region with a pinned footer](RECIPES.md#internal-scroll-region-with-a-pinned-footer)
 
-For a non-interactive panel use `role="region"` (or `role="note"`) with
-an `aria-label` — do **not** reach for a menu/listbox role, which would
-announce interactive semantics the panel does not have.
+### [Edge-escaping children — `overflow="visible"`](RECIPES.md#edge-escaping-children--overflowvisible)
 
-### As the positioned popover element
-
-`GlassMenu` owns no positioning, so the caller positions the root.
-Because the root carries the surface class, there is no wrapper to
-position separately. The HTML Popover API (`popover="manual"`) promotes
-the menu into the browser's top layer so it paints above every normal
-stacking context:
-
-```tsx
-let panelEl: HTMLDivElement | undefined;
-
-<GlassMenu
-  ref={(el) => {
-    panelEl = el;
-    // Solid's JSX types don't yet include the `popover` global
-    // attribute — set it via the ref. Manual mode: the UA does NOT
-    // light-dismiss; the caller owns dismiss.
-    el.setAttribute('popover', 'manual');
-  }}
-  style={{
-    position: 'fixed',
-    top: `${y}px`,
-    left: `${x}px`,
-    // Neutralize UA [popover] defaults: `inset: 0; margin: auto`
-    // would otherwise center an unsized popover.
-    right: 'auto',
-    bottom: 'auto',
-    margin: '0',
-  }}
-  role="dialog"
-  aria-modal="false"
-  aria-label="Filter dialog"
-  title="Filters"
-  onClose={close}
->
-  …
-</GlassMenu>;
-```
-
-Do **not** set `border: 0` (or override `background` / `border-radius`)
-inline to neutralize UA `[popover]` styling — the `.glass-menu` surface
-rule already wins that cascade and supplies the correct chrome. An
-inline override would erase it.
-
-For a placement engine (anchoring to a trigger, viewport clamping,
-outside-click + Escape dismiss) compose
-[`@cujuju/solidjs-anchored-popover`](../anchored-popover) **around**
-`GlassMenu`: the popover owns placement + dismiss, `GlassMenu` owns the
-surface.
-
-### Scrollable body with a constrained height
-
-The body scrolls only when the root's height is constrained. Give the
-root a `max-height` (or a fixed `height`) and the body's `overflow-y:
-auto` engages — the header stays pinned, the body scrolls.
-
-```tsx
-<GlassMenu title="Tags" onClose={close} style={{ 'max-height': '420px' }}>
-  <LongTagList />
-</GlassMenu>
-```
-
-### Block-content title
-
-`title` renders inside a `<div>`, so it accepts block content — e.g. a
-stacked stats cluster, not just a string.
-
-```tsx
-<GlassMenu
-  title={
-    <div style={{ display: 'flex', 'flex-direction': 'column' }}>
-      <span>3 active</span>
-      <span>ETA 2m</span>
-    </div>
-  }
-  onClose={close}
->
-  …
-</GlassMenu>
-```
-
-### Internal scroll region with a pinned footer
-
-The body is itself a flex column, so a child can take `flex: 1` to
-become the scroll region while a sibling stays pinned.
-
-```tsx
-<GlassMenu title="Results" onClose={close} style={{ 'max-height': '60vh' }}>
-  <div style={{ flex: 1, 'overflow-y': 'auto' }}>
-    <ResultRows />
-  </div>
-  <footer>{count()} results</footer>
-</GlassMenu>
-```
-
-### Edge-escaping children — `overflow="visible"`
-
-By default the root clips to its rounded corners. `overflow="visible"`
-lifts that clip for the root's own content (the header and its actions):
-
-```tsx
-<GlassMenu overflow="visible" ref={setPopoverAttr} class="context-menu">
-  <MenuItems />
-</GlassMenu>
-```
-
-It does not unclip the body. The body scrolls when the root's height is
-constrained, and a scroll container clips on both axes (`overflow-y: auto`
-forces `overflow-x: auto`). Children that must paint past the edge, such as
-submenus, need a `Portal` (as `@cujuju/solidjs-context-menu` does).
-
-Note: an element's **own** box-shadow is not clipped by its `overflow`,
-so a menu does not need `overflow="visible"` merely to cast its shadow.
-Use it when *descendant* content must paint past the edge.
-
-### Plain surface — `surface="plain"`
-
-The same header and body without the glass: a solid panel painted from
-the host's `--color-surface`, `--color-border` and `--color-text`. Use it
-where a translucent menu reads poorly, e.g. over busy content or in a
-light theme.
-
-```tsx
-<GlassMenu surface="plain" title="Filters" onClose={close}>
-  <FilterChips />
-</GlassMenu>
-```
-
-The body scrollbar follows the text colour, so it stays visible on light
-and dark hosts. `--glass-menu-scrollbar-thumb` still overrides it.
+### [Plain surface — `surface="plain"`](RECIPES.md#plain-surface--surfaceplain)
 
 ## The body is unpadded
 

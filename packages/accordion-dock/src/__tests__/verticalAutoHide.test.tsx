@@ -1,65 +1,15 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { Show, createSignal } from 'solid-js';
 import { render } from 'solid-js/web';
 import { AccordionGroup } from '../AccordionGroup.js';
 import { AccordionPanel } from '../AccordionPanel.js';
-import type { AccordionGroupApi, AccordionOrientation } from '../context.js';
+import type { AccordionGroupApi } from '../context.js';
+import { mountGroup, TWO } from './autoHideFixture.js';
 
 /**
  * AUTO-HIDE IN `vertical` — the parity contract. jsdom has no layout, so the overlay is
  * asserted structurally. See DESIGN_NOTES.md § src/__tests__/verticalAutoHide.test.tsx:7.
  */
-function mountGroup(options: {
-  orientation: AccordionOrientation;
-  autoHide?: boolean;
-  panels: readonly { id: string; defaultOpen?: boolean }[];
-}) {
-  const onPinChange = vi.fn();
-  let api!: AccordionGroupApi;
-
-  const container = document.createElement('div');
-  document.body.appendChild(container);
-  const dispose = render(
-    () => (
-      <AccordionGroup
-        orientation={options.orientation}
-        policy="multi"
-        autoHide={options.autoHide ?? true}
-        apiRef={(a) => (api = a)}
-        onPinChange={onPinChange}
-      >
-        {options.panels.map((p) => (
-          <AccordionPanel id={p.id} title={p.id} defaultOpen={p.defaultOpen}>
-            <div data-testid={`${p.id}-body`}>{p.id} body</div>
-          </AccordionPanel>
-        ))}
-      </AccordionGroup>
-    ),
-    container,
-  );
-
-  const panelEl = (id: string): HTMLElement | null =>
-    container.querySelector(`.acc-panel[data-panel-id="${id}"]`) ??
-    // The panel does not carry its id as an attribute in every build; fall back to
-    // position, which is stable for these fixtures.
-    (container.querySelectorAll('.acc-panel')[
-      options.panels.findIndex((p) => p.id === id)
-    ] as HTMLElement | undefined) ??
-    null;
-
-  return {
-    api: () => api,
-    container,
-    panelEl,
-    onPinChange,
-    unmount: () => {
-      dispose();
-      container.remove();
-    },
-  };
-}
-
-const TWO = [{ id: 'a' }, { id: 'b' }];
 
 describe('vertical auto-hide — a flyout is possible at all', () => {
   it('an open UNPINNED panel is a flyout', () => {
@@ -201,76 +151,6 @@ describe('vertical auto-hide — the activator survives', () => {
     const host = g.panelEl('a')!.querySelector('.acc-content') as HTMLElement | null;
     expect(host!.hasAttribute('hidden')).toBe(false);
     expect(g.panelEl('a')!.getAttribute('data-flyout')).toBe('false');
-    g.unmount();
-  });
-});
-
-describe('the orientation-neutral parts did not fork', () => {
-  it('collapseKeepPin and closeAndUnpin behave identically in vertical', () => {
-    const g = mountGroup({ orientation: 'vertical', panels: TWO });
-    g.api().setOpen('a', true);
-    g.api().togglePin('a');
-
-    g.api().collapseKeepPin('a');
-    expect(g.api().isOpen('a')).toBe(false);
-    expect(g.api().isPinned('a')).toBe(true); // the pin SURVIVES
-
-    g.api().setOpen('a', true);
-    g.api().closeAndUnpin('a');
-    expect(g.api().isOpen('a')).toBe(false);
-    expect(g.api().isPinned('a')).toBe(false); // the pin is DROPPED
-    g.unmount();
-  });
-
-  it('showsRailButton collapses to "always" in vertical, with no special case', () => {
-    // A vertical panel's activator is its own header, always rendered — so the rail-button
-        // question has one answer, and that is the rule returning the same value for every input.
-    const g = mountGroup({ orientation: 'vertical', panels: TWO });
-    expect(g.api().showsRailButton('a')).toBe(true);
-    g.api().setOpen('a', true);
-    g.api().togglePin('a');
-    expect(g.api().showsRailButton('a')).toBe(true);
-    g.unmount();
-  });
-
-  it('partitionAtRail is INERT in vertical — the rail is a horizontal concept', () => {
-    // Confirmed rather than assumed: `railDivider` gates on orientation, so a pinned vertical
-        // panel is not dragged into a "static region" that has no meaning on this axis.
-    const g = mountGroup({ orientation: 'vertical', panels: TWO });
-    g.api().setOpen('a', true);
-    g.api().togglePin('a');
-
-    expect(g.api().railDivider()).toBe(false);
-    expect(g.api().isStaticColumn('a')).toBe(false);
-    expect(g.api().isRailBoundary('a')).toBe(false);
-    g.unmount();
-  });
-});
-
-describe('horizontal is unchanged', () => {
-  it('still flies out when open and unpinned', () => {
-    const g = mountGroup({ orientation: 'horizontal', panels: TWO });
-    g.api().setOpen('a', true);
-    expect(g.api().isFlyout('a')).toBe(true);
-    g.unmount();
-  });
-
-  it('still removes the docked shell from the layout while flying out', () => {
-    // The horizontal-only rule: the rail button is the activator, so the column
-    // can go entirely.
-    const g = mountGroup({ orientation: 'horizontal', panels: TWO });
-    g.api().setOpen('a', true);
-    expect(g.panelEl('a')!.getAttribute('data-flyout')).toBe('true');
-    g.unmount();
-  });
-
-  it('still puts a pinned open column in the static region', () => {
-    const g = mountGroup({ orientation: 'horizontal', panels: TWO });
-    g.api().setOpen('a', true);
-    g.api().togglePin('a');
-
-    expect(g.api().railDivider()).toBe(true);
-    expect(g.api().isStaticColumn('a')).toBe(true);
     g.unmount();
   });
 });

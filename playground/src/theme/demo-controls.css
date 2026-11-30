@@ -1,0 +1,128 @@
+/* Spans the full page column (which has no max-width), so "right edge" means the RIGHT EDGE OF
+   THE VIEWPORT, not of a card with room to spare. */
+.edge-right {
+  display: flex;
+  justify-content: flex-end;
+  width: 100%;
+}
+
+/* A parent too narrow for its content — the Tier-2 state nobody looks at. Does the control
+   wrap, truncate, or blow the row out sideways? */
+.narrow {
+  width: 108px;
+  border: 1px dashed var(--red);
+  border-radius: 4px;
+  padding: 6px;
+  overflow: hidden;
+}
+
+/* A StockApp-ish leg row, so the controls are judged in the density they will live in. */
+.leg {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--border);
+}
+.side {
+  font: 700 11px/1 var(--mono);
+  padding: 3px 5px;
+  border-radius: 3px;
+  cursor: pointer;
+  border: 1px solid transparent;
+  background: color-mix(in srgb, currentColor 14%, transparent);
+}
+.side[data-side="buy"] { color: var(--green); }
+.side[data-side="sell"] { color: var(--red); }
+.strike {
+  font: 700 11px/1 var(--mono);
+  color: var(--text);
+  background: var(--surface-2);
+  padding: 3px 5px;
+  border-radius: 3px;
+  margin-left: auto;
+}
+.tall { height: 420px; }
+
+/* Generic demo button, for pages whose package needs a trigger of its own. */
+.demo-btn {
+  font: 12px/1 var(--mono);
+  padding: 6px 10px;
+  border-radius: 5px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  cursor: pointer;
+}
+.demo-btn:hover { background: var(--border); }
+/* Selected option in a row of demo-btns acting as a picker. */
+.demo-btn[data-active] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* ── Usage snippet — collapsed by default, opened on demand ──────────────── */
+.code {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  overflow: hidden;
+  width: 100%;
+  margin: 4px 0 18px;
+}
+.code > summary {
+  padding: 7px 10px;
+  font: 10px/1.4 var(--mono);
+  color: var(--text-muted);
+  background: var(--surface-2);
+  cursor: pointer;
+  user-select: none;
+  list-style: none;
+}
+.code > summary::-webkit-details-marker { display: none; }
+.code > summary::before {
+  content: '▸ ';
+  color: var(--accent);
+}
+.code[open] > summary::before { content: '▾ '; }
+.code > summary:hover { color: var(--text); }
+.code[open] > summary { border-bottom: 1px solid var(--border); }
+.code pre {
+  margin: 0;
+  padding: 12px;
+  font: 11px/1.6 var(--mono);
+  color: var(--text);
+  overflow-x: auto;
+  white-space: pre;
+  tab-size: 2;
+}
+
+/* A surface to right-click / drop a menu onto. */
+.canvas {
+  width: 100%;
+  min-width: 260px;
+  height: 120px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px dashed var(--border);
+  border-radius: 5px;
+  color: var(--text-muted);
+  font: 11px/1 var(--mono);
+  background: repeating-linear-gradient(
+    45deg, transparent, transparent 8px,
+    rgba(255, 255, 255, 0.02) 8px, rgba(255, 255, 255, 0.02) 16px
+  );
+}
+
+.readout {
+  font: 11px/1.5 var(--mono);
+  color: var(--text-muted);
+}
+.readout b { color: var(--text); font-weight: 700; }
+
+/* Visible targets for class-passthrough props (headerClass, contentClass, panelClass, …). */
+.demo-tinted { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.demo-outlined { outline: 1px dashed var(--accent); outline-offset: -1px; }
+/* anchored-popover shellClass/shellStyle demo: ::backdrop inherits from its popover, not :root. */
+.demo-backdrop-shell::backdrop { background: var(--demo-backdrop, transparent); }

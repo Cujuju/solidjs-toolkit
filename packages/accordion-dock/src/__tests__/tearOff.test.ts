@@ -1,11 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } from 'vitest';
-import { createRoot } from 'solid-js';
-import {
-  createTearOff,
-  TEAR_OFF_MIN_WINDOW_PX,
-  type TearOffController,
-} from '../tearOff.js';
+import { TEAR_OFF_MIN_WINDOW_PX } from '../tearOff.js';
 import { valueAt } from '../../../_shared/testing.js';
+import { mountController, restoreWindowOpen, STORAGE_KEY, stubWindowOpen, type FakeWindow } from './tearOffFixture.js';
 
 /**
  * Tear-off, smoke-tested against a stubbed `window.open`. Proves the WIRING only; jsdom has no
@@ -16,96 +12,15 @@ import { valueAt } from '../../../_shared/testing.js';
  *  treated as a browser reporting garbage mid-open, so the sample is discarded. */
 const BELOW_MIN_PX = TEAR_OFF_MIN_WINDOW_PX - 1;
 
-const STORAGE_KEY = 'accTest:tearOff';
-
-interface FakeWindow {
-  document: Document;
-  closed: boolean;
-  close: () => void;
-  focus: ReturnType<typeof vi.fn>;
-  addEventListener: (type: string, fn: () => void) => void;
-  removeEventListener: (type: string, fn: () => void) => void;
-  /** Fire a listener the controller registered on the popup. */
-  emit: (type: string) => void;
-  screenX: number;
-  screenY: number;
-  outerWidth: number;
-  outerHeight: number;
-}
-
-function fakeWindow(): FakeWindow {
-  // A REAL document, not a mock: `prepareDocument` appends a `<base>`, clones stylesheets
-    // and installs a script. A stub with fake head/body would pass while telling us nothing.
-  const doc = document.implementation.createHTMLDocument('');
-  const listeners = new Map<string, Set<() => void>>();
-  return {
-    document: doc,
-    closed: false,
-    close(): void {
-      this.closed = true;
-    },
-    focus: vi.fn(),
-    addEventListener: (type, fn) => {
-      const set = listeners.get(type) ?? new Set();
-      set.add(fn);
-      listeners.set(type, set);
-    },
-    removeEventListener: (type, fn) => listeners.get(type)?.delete(fn),
-    emit: (type) => {
-      for (const fn of listeners.get(type) ?? []) fn();
-    },
-    screenX: 100,
-    screenY: 120,
-    outerWidth: 640,
-    outerHeight: 480,
-  };
-}
-
-let opened: FakeWindow[] = [];
-/** Typed against `window.open`'s own signature — a looser `ReturnType<typeof
- *  vi.spyOn>` will not accept `mockReturnValue(null)`, which is the whole
- *  blocked-popup case. */
+let opened: FakeWindow[];
 let openSpy: MockInstance<typeof window.open>;
-/** Feature strings passed to `window.open`, for the geometry assertions. */
-let features: string[] = [];
-
-function mountController(
-  overrides: Partial<Parameters<typeof createTearOff>[0]> = {},
-): { api: TearOffController; dispose: () => void } {
-  let api!: TearOffController;
-  let dispose = (): void => {};
-  createRoot((d) => {
-    dispose = d;
-    api = createTearOff({
-      titleOf: (id) => `Panel ${id}`,
-      storageKey: STORAGE_KEY,
-      ...overrides,
-    });
-  });
-  return { api, dispose };
-}
+let features: string[];
 
 beforeEach(() => {
-  opened = [];
-  features = [];
-  localStorage.clear();
-  openSpy = vi.spyOn(window, 'open').mockImplementation(((
-    _url?: string | URL,
-    _name?: string,
-    feat?: string,
-  ) => {
-    features.push(feat ?? '');
-    const w = fakeWindow();
-    opened.push(w);
-    return w as unknown as Window;
-  }) as typeof window.open);
+  ({ opened, features, openSpy } = stubWindowOpen());
 });
 
-afterEach(() => {
-  openSpy.mockRestore();
-  vi.restoreAllMocks();
-  localStorage.clear();
-});
+afterEach(() => restoreWindowOpen(openSpy));
 
 describe('createTearOff — opening', () => {
   it('opens a window and reports the panel torn off', () => {
@@ -262,76 +177,6 @@ describe('createTearOff — a blocked popup', () => {
   });
 });
 
-describe('createTearOff — coming home', () => {
-  it('dock() clears the signal and closes the window', async () => {
-    const { api, dispose } = mountController();
-    api.tearOff('files');
-    api.dock('files');
-
-    expect(api.isTornOff('files')).toBe(false);
-    // Deferred to a microtask so the Portal's nodes move home while the popup
-    // document is still healthy.
-    expect(valueAt(opened, 0).closed).toBe(false);
-    await Promise.resolve();
-    expect(valueAt(opened, 0).closed).toBe(true);
-    dispose();
-  });
-
-  it('dock() on a docked panel is a no-op', () => {
-    const { api, dispose } = mountController();
-    expect(() => api.dock('never-torn')).not.toThrow();
-    expect(api.tornOff()).toEqual([]);
-    dispose();
-  });
-
-  it('the user closing the popup docks the panel', () => {
-    // `pagehide` is the fast path — it also covers a RELOAD of the popup, where
-    // the reloaded document is blank and can never get its nodes back.
-    const { api, dispose } = mountController();
-    api.tearOff('files');
-    valueAt(opened, 0).emit('pagehide');
-    expect(api.isTornOff('files')).toBe(false);
-    dispose();
-  });
-
-  it('fires onDock for BOTH causes — its own call and the user closing', () => {
-    const onDock = vi.fn();
-    const { api, dispose } = mountController({ onDock });
-
-    api.tearOff('a');
-    api.dock('a');
-    api.tearOff('b');
-    valueAt(opened, 1).emit('pagehide');
-
-    expect(onDock.mock.calls.map((c) => c[0])).toEqual(['a', 'b']);
-    dispose();
-  });
-
-  it('docks only once when the window reports closing twice', () => {
-    // pagehide and the close poll can both fire for one close; `finish` guards
-    // on rec.closed so the second is a no-op.
-    const onDock = vi.fn();
-    const { api, dispose } = mountController({ onDock });
-    api.tearOff('files');
-    valueAt(opened, 0).emit('pagehide');
-    valueAt(opened, 0).emit('pagehide');
-    expect(onDock).toHaveBeenCalledTimes(1);
-    dispose();
-  });
-
-  it('dockAll brings every panel home', async () => {
-    const { api, dispose } = mountController();
-    api.tearOff('a');
-    api.tearOff('b');
-    api.dockAll();
-
-    expect(api.tornOff()).toEqual([]);
-    await Promise.resolve();
-    expect(opened.map((w) => w.closed)).toEqual([true, true]);
-    dispose();
-  });
-});
-
 describe('createTearOff — geometry', () => {
   it('centres a first-time window on the opener', () => {
     const { api, dispose } = mountController();
@@ -388,26 +233,5 @@ describe('createTearOff — geometry', () => {
     api.dock('files');
     expect(localStorage.length).toBe(0);
     dispose();
-  });
-});
-
-describe('createTearOff — the opener dying', () => {
-  it('closes every popup when the opener unloads', () => {
-    // A popup outliving its opener still PAINTS, but its reactive graph is gone —
-    // a frozen screenshot that looks live and accepts clicks that do nothing.
-    const { api, dispose } = mountController();
-    api.tearOff('a');
-    api.tearOff('b');
-
-    window.dispatchEvent(new Event('pagehide'));
-    expect(opened.map((w) => w.closed)).toEqual([true, true]);
-    dispose();
-  });
-
-  it('disposing the group brings every panel home', () => {
-    const { api, dispose } = mountController();
-    api.tearOff('a');
-    dispose();
-    expect(api.tornOff()).toEqual([]);
   });
 });

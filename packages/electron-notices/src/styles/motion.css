@@ -1,0 +1,14 @@
+@keyframes cuj-notices-in { from { opacity: 0; transform: translateY(var(--notice-enter-rise)); } }
+@keyframes cuj-notices-card-in { from { opacity: 0; transform: var(--_enter-from, none); } }
+/* filter, not opacity: the enter and exit animate opacity, and hover's important filter override leaves them running. */
+@keyframes cuj-notices-card-life { from { filter: opacity(1); } to { filter: opacity(var(--notice-life-end-opacity)); } }
+@keyframes cuj-notices-card-out { to { opacity: 0; } }
+/* Empties over the card's whole duration; the delay starts it at the time a replay already spent. Layered: the token contract keeps custom property declarations there. */
+@layer cujuju-defaults {
+  @keyframes cuj-notices-card-timer { from { --_timer-left: 100%; } to { --_timer-left: 0%; } }
+}
+@keyframes cuj-notices-fade { from { opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .cuj-notices *, .cuj-notices *::before, .cuj-notices *::after { animation: none !important; transition: none !important; }
+}
