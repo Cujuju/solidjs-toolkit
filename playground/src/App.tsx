@@ -1,5 +1,6 @@
 import { For, Show, createSignal, onCleanup, type Component, type JSX } from 'solid-js';
 
+import { AlertDialogPage } from './pages/AlertDialogPage';
 import { AnchoredPopoverPage } from './pages/AnchoredPopoverPage';
 import { ChipFlyoutPage } from './pages/ChipFlyoutPage';
 import { CollapsiblePage } from './pages/CollapsiblePage';
@@ -60,6 +61,7 @@ const PAGES: [Page, ...Page[]] = [
   { id: 'pill-toggle', blurb: 'switch', component: PillTogglePage },
   { id: 'hold-action', blurb: 'press-and-hold', component: HoldActionPage },
   { id: 'glass-menu', blurb: 'menu surface', component: GlassMenuPage },
+  { id: 'alert-dialog', blurb: 'destructive confirm', component: AlertDialogPage },
   { id: 'glass', blurb: 'surfaces + tint engine', component: GlassPage },
   { id: 'hooks', blurb: 'primitive drawer', component: HooksPage },
   { id: 'virtual-log', blurb: 'bottom-anchored log', component: VirtualLogPage },

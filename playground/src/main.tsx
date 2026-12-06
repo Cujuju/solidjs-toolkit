@@ -8,6 +8,7 @@ import { MENU_TINT_STORAGE_KEY } from './pages/GlassPage';
  * Every package's stylesheet, imported the way a consumer would. Mostly redundant (each index
  * self-imports), but the READMEs document this path. `glass/menu-tint.css` is not redundant.
  */
+import '@cujuju/solidjs-alert-dialog/styles.css';
 import '@cujuju/solidjs-anchored-popover/styles.css';
 import '@cujuju/solidjs-chip-flyout/styles.css';
 import '@cujuju/solidjs-collapsible/styles.css';

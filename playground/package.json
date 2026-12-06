@@ -15,6 +15,7 @@
   "dependencies": {
     "@cujuju/electron-notices": "workspace:*",
     "@cujuju/solidjs-accordion-dock": "workspace:*",
+    "@cujuju/solidjs-alert-dialog": "workspace:*",
     "@cujuju/solidjs-anchored-popover": "workspace:*",
     "@cujuju/solidjs-chip-flyout": "workspace:*",
     "@cujuju/solidjs-collapsible": "workspace:*",
