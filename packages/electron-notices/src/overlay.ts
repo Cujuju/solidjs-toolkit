@@ -36,9 +36,12 @@ export interface OverlayWindow {
   webContents: {
     send(channel: string, ...args: unknown[]): void;
     on(event: 'did-finish-load' | 'render-process-gone', listener: () => void): unknown;
+    on(event: 'did-fail-load', listener: (event: unknown, errorCode: number, errorDescription: string, validatedURL: string, isMainFrame: boolean) => void): unknown;
     setWindowOpenHandler(handler: () => { action: 'deny' }): void;
   };
 }
+// Chromium reports this code when a navigation is aborted.
+const ERR_ABORTED = -3;
 /** Assumption: covers a cold overlay window create and page load; not measured. */
 export const NOTICE_ACK_TIMEOUT_MS = 5000;
 export interface NoticeSink {
@@ -97,6 +100,11 @@ export function createNoticeOverlay(o: NoticeOverlayOptions): NoticeOverlay {
     if (o.platform === 'darwin') w.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
     if (o.platform !== 'linux') w.setIgnoreMouseEvents(true, { forward: true });
     w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    w.webContents.on('did-fail-load', (_event, errorCode, _errorDescription, _validatedURL, isMainFrame) => {
+      if (win !== w || loaded || !isMainFrame || errorCode === ERR_ABORTED) return;
+      reset(w);
+      if (!w.isDestroyed()) w.destroy();
+    });
     w.webContents.on('render-process-gone', () => { reset(w); if (!w.isDestroyed()) w.destroy(); });
     w.on('closed', () => reset(w));
     return w;
