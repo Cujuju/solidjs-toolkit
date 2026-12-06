@@ -11,10 +11,7 @@ import {
 } from 'solid-js';
 import { createHoverIntent } from './_internal/hoverIntent.js';
 import { isTopLayerSurfaceOpen } from './_internal/topLayer.js';
-import {
-  ensureViewportListeners,
-  viewportScrollTick,
-} from './clamp.js';
+import { acquireViewportListeners } from './clamp.js';
 import {
   filterEntries,
   resolveAnchor,
@@ -120,17 +117,11 @@ export function KvTooltip(props: KvTooltipProps): JSX.Element {
   onCleanup(hoverIntent.cleanup);
 
   // ── hideOnScroll ──────────────────────────────────────────────────────────
-  // Installed here, not in the transient panel; `defer` skips the creation run.
-  ensureViewportListeners();
-  createEffect(
-    on(
-      viewportScrollTick,
-      () => {
-        if ((props.hideOnScroll ?? false) && visible()) hoverIntent.hideNow();
-      },
-      { defer: true },
-    ),
-  );
+  // Subscribed only while shown and enabled; closed tooltips hold no scroll listener or effect.
+  createEffect(() => {
+    if (!(props.hideOnScroll ?? false) || !panelOnScreen()) return;
+    onCleanup(acquireViewportListeners({ onScroll: hoverIntent.hideNow }));
+  });
 
   let wrapperEl: HTMLSpanElement | undefined;
   const { describeTrigger, descriptionId, description, hasDescription, wrapperLayout, wrapperTabIndex } =

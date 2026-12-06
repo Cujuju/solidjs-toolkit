@@ -1,55 +1,20 @@
-import { createSignal } from 'solid-js';
 import { floatingBounds, type FloatingBounds } from '@cujuju/solidjs-hooks';
+import {
+  viewportSize,
+  viewportScrollTick,
+  acquireViewportListeners,
+  ensureViewportListeners,
+  refreshViewportSize,
+  type ViewportListenerOptions,
+} from './_internal/viewportListeners.js';
 
-/** `document.compatMode` with no doctype; CSSOM View then measures the viewport on `body`. */
-const QUIRKS_COMPAT_MODE = 'BackCompat';
-
-/** Viewport size — shared signal across all tooltip instances. */
-const [vpSize, setVpSize] = createSignal(
-  typeof document !== 'undefined' ? readViewportSize() : { vw: 1920, vh: 1080 },
-  { equals: (a, b) => a.vw === b.vw && a.vh === b.vh },
-);
-
-/**
- * Fixed-panel viewport. `client*` excludes classic scrollbars; `window.inner*` is the fallback
- * where the measured root has no layout box and reports 0 (jsdom).
- */
-function readViewportSize(): { vw: number; vh: number } {
-  const root: Element | null =
-    document.compatMode === QUIRKS_COMPAT_MODE ? document.body : document.documentElement;
-  return {
-    vw: root?.clientWidth || window.innerWidth,
-    vh: root?.clientHeight || window.innerHeight,
-  };
-}
-
-/** Public read-only accessor for the viewport size (see `readViewportSize`). */
-export const viewportSize = vpSize;
-
-/**
- * Bumped on every scroll; read only to subscribe, since a fixed panel's captured point or rect
- * goes stale on scroll.
- */
-const [scrollTick, setScrollTick] = createSignal(0);
-
-/** Public read-only accessor for the scroll counter (see `scrollTick`). */
-export const viewportScrollTick = scrollTick;
-
-// One resize + one scroll listener for the whole app, installed lazily.
-let viewportListenersAttached = false;
-export function ensureViewportListeners(): void {
-  if (viewportListenersAttached || typeof window === 'undefined') return;
-  viewportListenersAttached = true;
-  window.addEventListener('resize', () => {
-    setVpSize(readViewportSize());
-  });
-  // Capture phase REQUIRED: `scroll` doesn't bubble out of nested scrollers, which is exactly
-  // what strands a fixed panel.
-  window.addEventListener('scroll', () => setScrollTick((n) => n + 1), {
-    capture: true,
-    passive: true,
-  });
-}
+export {
+  viewportSize,
+  viewportScrollTick,
+  acquireViewportListeners,
+  ensureViewportListeners,
+  type ViewportListenerOptions,
+};
 
 /**
  * `cursor`: below-right of the pointer, hysteresis flips, ignores `anchor`. `above-*`/`below-*`:
@@ -190,19 +155,19 @@ export function createClampedPosition(
   ensureViewportListeners();
   // Per show: a scrollbar can appear with no resize event. Residual — one that
   // toggles mid-show is not seen until the next show.
-  if (typeof document !== 'undefined') setVpSize(readViewportSize());
+  refreshViewportSize();
   let flippedLeft = false;
   let flippedUp = false;
 
   return () => {
     const w = opts.getW();
     const h = opts.getH();
-    const { vw, vh } = vpSize();
+    const { vw, vh } = viewportSize();
     // The scrollbar-excluding viewport minus host-reserved edges (a title bar).
     const bounds = floatingBounds({ width: vw, height: vh });
-    // Subscribe only — see `scrollTick`. Read before the anchored early-return
+    // Subscribe only — see `viewportScrollTick`. Read before the anchored early-return
     // so the subscription exists in both modes.
-    void scrollTick();
+    void viewportScrollTick();
 
     const rect = opts.getAnchorRect?.() ?? null;
     if (rect) {
