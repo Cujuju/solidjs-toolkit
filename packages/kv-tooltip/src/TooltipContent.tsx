@@ -188,13 +188,16 @@ export function TooltipContent(props: TooltipContentProps): JSX.Element {
     getAnchorGapPx: () => props.anchorGapPx ?? DEFAULT_ANCHOR_GAP_PX,
   });
 
-  const panelStyle = (): JSX.CSSProperties => ({
-    top: `${pos().y}px`,
-    left: `${pos().x}px`,
-    opacity: measured() ? 1 : 0,
-    ...(props.minWidth !== undefined ? { 'min-width': toCssSize(props.minWidth) } : {}),
-    ...(props.maxWidth !== undefined ? { 'max-width': toCssSize(props.maxWidth) } : {}),
-  });
+  const panelStyle = (): JSX.CSSProperties => {
+    const { x, y } = pos();
+    return {
+      top: `${y}px`,
+      left: `${x}px`,
+      opacity: measured() ? 1 : 0,
+      ...(props.minWidth !== undefined ? { 'min-width': toCssSize(props.minWidth) } : {}),
+      ...(props.maxWidth !== undefined ? { 'max-width': toCssSize(props.maxWidth) } : {}),
+    };
+  };
 
   /**
    * Top layer paints above any z-index; LIFO puts a tooltip shown after its menu on top.
