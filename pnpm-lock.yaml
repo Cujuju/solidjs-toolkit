@@ -61,6 +61,31 @@ importers:
         specifier: ^4.1.12
         version: 4.1.12(@types/node@26.6.5)(happy-dom@21.0.4)(jsdom@26.1.0(supports-color@8.1.1))(vite@7.3.7(@types/node@26.6.5))
 
+  packages/alert-dialog:
+    dependencies:
+      solid-js:
+        specifier: '>=1.7.0'
+        version: 1.9.17
+    devDependencies:
+      '@cujuju/solidjs-glass':
+        specifier: workspace:^
+        version: link:../glass
+      '@solidjs/testing-library':
+        specifier: ^0.8.0
+        version: 0.8.10(solid-js@1.9.17)
+      '@testing-library/jest-dom':
+        specifier: ^6.9.1
+        version: 6.9.1
+      jsdom:
+        specifier: ^26.1.0
+        version: 26.1.0(supports-color@8.1.1)
+      vite-plugin-solid:
+        specifier: ^2.11.12
+        version: 2.11.12(@testing-library/jest-dom@6.9.1)(solid-js@1.9.17)(supports-color@8.1.1)(vite@7.3.7(@types/node@26.6.5))
+      vitest:
+        specifier: ^4.1.12
+        version: 4.1.12(@types/node@26.6.5)(happy-dom@21.0.4)(jsdom@26.1.0(supports-color@8.1.1))(vite@7.3.7(@types/node@26.6.5))
+
   packages/anchored-popover:
     dependencies:
       solid-js:
@@ -556,6 +581,9 @@ importers:
       '@cujuju/solidjs-accordion-dock':
         specifier: workspace:*
         version: link:../packages/accordion-dock
+      '@cujuju/solidjs-alert-dialog':
+        specifier: workspace:*
+        version: link:../packages/alert-dialog
       '@cujuju/solidjs-anchored-popover':
         specifier: workspace:*
         version: link:../packages/anchored-popover
