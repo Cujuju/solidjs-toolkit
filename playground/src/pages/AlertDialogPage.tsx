@@ -1,4 +1,4 @@
-import { createSignal, type JSX } from 'solid-js';
+import { Show, createSignal, type JSX } from 'solid-js';
 import { AlertDialog } from '@cujuju/solidjs-alert-dialog';
 import { Card, ClipBox, Code, EventLog, createEventLog, type EventLogApi } from '../ui';
 
@@ -36,6 +36,33 @@ function Demo(props: {
         onConfirm={props.onConfirm}
         onConfirmError={(error) => props.log.log(`${props.label} · onConfirmError`, String(error))}
       />
+    </>
+  );
+}
+
+/** Mounted only while open: unmounting must still return focus to the trigger. */
+function ConditionalDemo(props: { log: EventLogApi }): JSX.Element {
+  const [target, setTarget] = createSignal<string | null>(null);
+  return (
+    <>
+      <button type="button" class="demo-btn" onClick={() => setTarget('report.pdf')}>
+        Remove file
+      </button>
+      <Show when={target()}>
+        {(name) => (
+          <AlertDialog
+            open
+            onOpenChange={(next) => {
+              props.log.log('Remove file · onOpenChange', next);
+              if (!next) setTarget(null);
+            }}
+            title={`Remove ${name()}?`}
+            description="The file moves to the trash."
+            confirmLabel="Remove"
+            destructive
+          />
+        )}
+      </Show>
     </>
   );
 }
@@ -100,6 +127,9 @@ import { AlertDialog } from '@cujuju/solidjs-alert-dialog';
             description="Visitors see the new version right away."
             confirmLabel="Publish"
           />
+        </Card>
+        <Card cap="mounted only while open">
+          <ConditionalDemo log={log} />
         </Card>
         <Card cap="inside a clipping ancestor">
           <ClipBox>

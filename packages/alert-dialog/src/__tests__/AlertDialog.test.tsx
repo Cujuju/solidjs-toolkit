@@ -3,7 +3,7 @@ import '@testing-library/jest-dom/vitest';
 import { createSignal, Show } from 'solid-js';
 import { cleanup, render, fireEvent, screen } from '@solidjs/testing-library';
 import { AlertDialog, type AlertDialogProps } from '../AlertDialog.js';
-import { installDialogStub, pressEscape, showModal } from './dialogStub.js';
+import { flushTasks, installDialogStub, pressEscape, showModal } from './dialogStub.js';
 
 installDialogStub();
 // No vitest globals, so testing-library cannot register its own cleanup.
@@ -71,6 +71,13 @@ describe('AlertDialog ARIA', () => {
     expect(dialog).not.toHaveAttribute('aria-describedby');
   });
 
+  it('treats a description that resolves to nothing as absent', () => {
+    // Two children resolve to an array, `[false, null]`.
+    const { dialog } = setup({ description: <>{false}{null}</> });
+    expect(dialog).not.toHaveAttribute('aria-describedby');
+    expect(dialog.querySelector('.cujuju-alert-dialog-description')).toBeNull();
+  });
+
   it('leaves the confirm button non-destructive by default', () => {
     expect(setup().confirm()).not.toHaveAttribute('data-destructive');
   });
@@ -97,13 +104,14 @@ describe('AlertDialog open and focus', () => {
     expect(trigger).toHaveFocus();
   });
 
-  it('returns focus to the trigger when unmounted while open', () => {
+  it('returns focus to the trigger when unmounted while open, without a late onOpenChange', async () => {
     const [mounted, setMounted] = createSignal(false);
+    const onOpenChange = vi.fn();
     render(() => (
       <>
         <button type="button">trigger</button>
         <Show when={mounted()}>
-          <AlertDialog open title="Discard?" onOpenChange={() => {}} />
+          <AlertDialog open title="Discard?" onOpenChange={onOpenChange} />
         </Show>
       </>
     ));
@@ -111,8 +119,11 @@ describe('AlertDialog open and focus', () => {
     trigger.focus();
     setMounted(true);
     expect(screen.getByText('Cancel')).toHaveFocus();
+    // Cleanup runs while the dialog is still attached and modal, so the trigger is inert until it closes.
     setMounted(false);
     expect(trigger).toHaveFocus();
+    await flushTasks();
+    expect(onOpenChange).not.toHaveBeenCalled();
   });
 });
 
@@ -154,11 +165,22 @@ describe('AlertDialog keyboard and dismissal', () => {
     expect(dialog.open).toBe(true);
   });
 
-  it('resyncs the caller when the platform closes it without a cancel event', () => {
+  it('resyncs the caller when the platform closes it without a cancel event', async () => {
     const { dialog, onOpenChange, openFromTrigger } = setup();
     openFromTrigger();
     dialog.close();
+    await flushTasks();
     expect(onOpenChange).toHaveBeenCalledExactlyOnceWith(false);
+  });
+
+  it('ignores a queued close event once the caller has reopened it', async () => {
+    const { dialog, onOpenChange, setOpen, openFromTrigger } = setup();
+    openFromTrigger();
+    setOpen(false);
+    setOpen(true);
+    await flushTasks();
+    expect(onOpenChange).not.toHaveBeenCalled();
+    expect(dialog.open).toBe(true);
   });
 });
 
@@ -245,5 +267,56 @@ describe('AlertDialog confirm', () => {
     // Reopened, the stale run left no pending state behind.
     setOpen(true);
     expect(confirm()).not.toHaveAttribute('data-pending');
+  });
+
+  it('neither goes pending nor closes a reopened dialog when onConfirm closes it before awaiting', async () => {
+    const work = deferred();
+    let close = (): void => {};
+    const { dialog, onOpenChange, setOpen, openFromTrigger, confirm } = setup({
+      onConfirm: () => {
+        close();
+        return work.promise;
+      },
+    });
+    close = () => setOpen(false);
+    openFromTrigger();
+    fireEvent.click(confirm());
+    expect(dialog.open).toBe(false);
+    expect(onOpenChange).not.toHaveBeenCalled();
+
+    setOpen(true);
+    expect(confirm()).not.toHaveAttribute('data-pending');
+    work.resolve();
+    await work.promise;
+    expect(dialog.open).toBe(true);
+    expect(onOpenChange).not.toHaveBeenCalled();
+  });
+
+  it('reports a rejection after close to the handler set when confirm was clicked', async () => {
+    const work = deferred();
+    const failure = new Error('item A failed');
+    const handlerA = vi.fn();
+    const handlerB = vi.fn();
+    const [open, setOpen] = createSignal(true);
+    const [onConfirmError, setOnConfirmError] = createSignal(handlerA);
+    render(() => (
+      <AlertDialog
+        open={open()}
+        onOpenChange={setOpen}
+        title="Delete item?"
+        onConfirm={() => work.promise}
+        onConfirmError={onConfirmError()}
+      />
+    ));
+    fireEvent.click(screen.getByText('Confirm'));
+    setOpen(false);
+    setOnConfirmError(() => handlerB);
+    setOpen(true);
+
+    work.reject(failure);
+    await work.promise.catch(() => {});
+    await Promise.resolve();
+    expect(handlerA).toHaveBeenCalledExactlyOnceWith(failure);
+    expect(handlerB).not.toHaveBeenCalled();
   });
 });

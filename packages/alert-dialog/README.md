@@ -56,10 +56,12 @@ Stylesheets register themselves on import.
 | `cancelLabel` | `JSX.Element` | `'Cancel'` | |
 | `destructive` | `boolean` | `false` | Paints confirm with the danger token. |
 | `onConfirm` | `() => void \| PromiseLike<unknown>` | — | Omitted, confirm just closes. A promise holds the dialog open and pending. |
-| `onConfirmError` | `(error: unknown) => void` | — | Receives an `onConfirm` rejection. Omitted, the rejection is rethrown (an unhandled rejection), never swallowed. |
+| `onConfirmError` | `(error: unknown) => void` | — | Receives an `onConfirm` rejection: the handler passed when confirm was clicked, even if the dialog has since closed or switched items. Omitted, the rejection is rethrown (an unhandled rejection), never swallowed. |
 | `class` | `string` | — | Extra classes on the `<dialog>`. |
 
-A confirm that settles after the dialog was closed (by the caller, or a forced close) is ignored.
+A confirm that resolves after the dialog was closed (by the caller, by `onConfirm` itself, or a
+forced close) neither closes nor un-pends a later opening. Mounting the dialog only while open
+(`<Show when={target()}>`) is supported: unmounting closes it and returns focus to the trigger.
 
 ### SSR
 

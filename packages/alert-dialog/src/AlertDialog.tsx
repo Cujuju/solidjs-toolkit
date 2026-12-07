@@ -24,7 +24,7 @@ export interface AlertDialogProps {
    * resolve closes, reject keeps it open. Without `onConfirm`, confirm just closes.
    */
   onConfirm?: () => void | PromiseLike<unknown>;
-  /** Receives an `onConfirm` rejection. Omitted, the rejection is rethrown as unhandled. */
+  /** Receives an `onConfirm` rejection; the handler set at confirm time gets it. Omitted, it is rethrown. */
   onConfirmError?: (error: unknown) => void;
   /** Extra classes on the `<dialog>`. */
   class?: string;
@@ -35,7 +35,9 @@ const isPromiseLike = (value: unknown): value is PromiseLike<unknown> =>
 
 // Solid renders nothing visible for these; they must not wire `aria-describedby` to an empty node.
 const isRendered = (node: JSX.Element): boolean =>
-  node !== undefined && node !== null && typeof node !== 'boolean' && node !== '';
+  Array.isArray(node)
+    ? node.some(isRendered)
+    : node !== undefined && node !== null && typeof node !== 'boolean' && node !== '';
 
 /**
  * Modal confirmation for destructive or irreversible actions, on native `<dialog>` + `showModal()`:
@@ -57,6 +59,7 @@ export function AlertDialog(props: AlertDialogProps): JSX.Element {
   let returnFocusTo: HTMLElement | null = null;
   // Bumped on every close, so a confirm settling after it neither closes nor clears a later pending.
   let session = 0;
+  let disposed = false;
 
   const show = (): void => {
     if (!dialog || dialog.open) return;
@@ -75,9 +78,12 @@ export function AlertDialog(props: AlertDialogProps): JSX.Element {
 
   createEffect(() => (props.open ? show() : hide()));
   onCleanup(() => {
+    disposed = true;
     session++;
-    // Unmounting removes the dialog from the top layer, but the platform does not refocus then.
+    // Cleanup runs before Solid detaches the node. Leave the top layer first: an open modal makes the trigger inert.
+    if (dialog?.open) dialog.close();
     restoreFocus(returnFocusTo);
+    returnFocusTo = null;
   });
 
   const requestClose = (): void => {
@@ -86,13 +92,17 @@ export function AlertDialog(props: AlertDialogProps): JSX.Element {
 
   const confirm = (): void => {
     if (pending()) return;
+    const current = session;
+    // Captured now, so a later session's handler never receives this run's error.
+    const onConfirmError = props.onConfirmError;
     const result = props.onConfirm?.();
+    // False when onConfirm closed the dialog itself before returning.
+    const owned = current === session;
     if (!isPromiseLike(result)) {
-      props.onOpenChange(false);
+      if (owned) props.onOpenChange(false);
       return;
     }
-    const current = session;
-    setPending(true);
+    if (owned) setPending(true);
     result.then(
       () => {
         if (current !== session) return;
@@ -101,8 +111,8 @@ export function AlertDialog(props: AlertDialogProps): JSX.Element {
       },
       (error: unknown) => {
         if (current === session) setPending(false);
-        if (!props.onConfirmError) throw error;
-        props.onConfirmError(error);
+        if (!onConfirmError) throw error;
+        onConfirmError(error);
       },
     );
   };
@@ -122,8 +132,8 @@ export function AlertDialog(props: AlertDialogProps): JSX.Element {
         requestClose();
       }}
       onClose={() => {
-        // A close the dialog did not ask for (a forced close request); resync the caller.
-        if (props.open) props.onOpenChange(false);
+        // A forced close request; resync the caller. `close` is queued, so skip one a reopen or unmount superseded.
+        if (!disposed && props.open && !dialog?.open) props.onOpenChange(false);
       }}
     >
       <h2 id={titleId} class="cujuju-alert-dialog-title">

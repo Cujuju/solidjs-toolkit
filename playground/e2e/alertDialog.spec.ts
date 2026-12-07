@@ -29,6 +29,18 @@ test('opens modally with focus on Cancel, and Esc returns focus to the trigger',
   await expect(trigger).toBeFocused();
 });
 
+test('unmounting it while open returns focus to the trigger', async ({ page }) => {
+  // Solid runs cleanup before detaching the node, while the modal still makes the trigger inert.
+  const trigger = page.getByRole('button', { name: 'Remove file', exact: true });
+  await trigger.focus();
+  await page.keyboard.press('Enter');
+  const dialog = dialogNamed(page, 'Remove report.pdf?');
+  await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+});
+
 test('a backdrop click does not close it', async ({ page }) => {
   await page.getByRole('button', { name: PUBLISH_TRIGGER, exact: true }).click();
   const dialog = dialogNamed(page, 'Publish to production?');
