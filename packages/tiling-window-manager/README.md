@@ -4,7 +4,7 @@ Split-pane tiles for SolidJS. Users resize tiles by dragging the gaps, re-dock t
 
 - **Controlled:** you own the layout tree (`layout` / `onLayoutChange`) and save it however you like. `normalize()` repairs a saved tree.
 - **Resize:** drag a gap; it snaps to 0.5% steps, and holding Ctrl drags freely. Arrow keys move a focused gap 1%; double-click splits the two sides evenly. Tiles never shrink below `minSize`.
-- **Move:** bind `tile.startMove` to a grip's `onPointerDown`. Dropping on another tile's edge docks the tile beside it; dropping on its centre swaps them. Esc cancels. Buttons and other controls inside the grip keep their clicks.
+- **Move:** bind `tile.startMove` to a grip's `onPointerDown`. Dropping on another tile's edge docks the tile beside it; dropping on its centre swaps them. Esc cancels. Buttons and other controls inside the grip keep their clicks. To make a control itself the grip, mark it `data-twm-grip` (`GRIP_ATTR`): a press that travels drags the tile, and a plain click still reaches the control. A drag released back over that control does not click it.
 - **Add:** set `placing` to `{ id, label }`. Hovering previews the split, and clicking places the tile. Spots that won't work are shown in red with the reason. An empty workspace places the tile at once.
   - `placement="preserve"` (the default): the new tile only splits the tile it is placed on. Both keep their minimums, and every other tile stays put (`planInsertion`).
   - `placement="reflow"`: the new tile takes half the target's share, and other tiles may move but never drop below their minimums (`planReflow`). Use this when a full workspace should still accept tiles.
