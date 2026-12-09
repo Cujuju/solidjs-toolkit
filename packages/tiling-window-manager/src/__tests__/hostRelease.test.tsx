@@ -59,6 +59,7 @@ describe('TilingWorkspace host-handled releases', () => {
     drag(BESIDE);
     expect(onRelease).toHaveBeenLastCalledWith('a', null, expect.any(PointerEvent));
     drag({ clientX: -20, clientY: 150 });
+    expect(onRelease).toHaveBeenCalledTimes(2);
     expect(onDropOutside).not.toHaveBeenCalled();
   });
 
