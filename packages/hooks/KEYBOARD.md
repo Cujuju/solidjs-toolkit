@@ -6,7 +6,9 @@
 
 ### `createEscapeKey(handler, options?)`
 
-Fires on Escape keydown.
+Fires on Escape keydown, listening in the bubble phase at the document. It skips an Escape that
+a listener running before it consumed with `preventDefault`: a capture-phase listener, or one on
+the target or an ancestor. A drag cancelled by Escape is the typical case.
 
 ```tsx
 createEscapeKey(() => setOpen(false), { enabled: open });

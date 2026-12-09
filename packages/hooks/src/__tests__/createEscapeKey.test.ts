@@ -18,6 +18,23 @@ describe('createEscapeKey', () => {
     expect(handler).not.toHaveBeenCalled();
   });
 
+  it('skips an Escape already consumed with preventDefault', () => {
+    const handler = vi.fn();
+    const dispose = createRoot((d) => {
+      createEscapeKey(handler);
+      return d;
+    });
+    const consume = (e: Event) => e.preventDefault();
+    window.addEventListener('keydown', consume, true);
+    try {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }));
+    } finally {
+      window.removeEventListener('keydown', consume, true);
+      dispose();
+    }
+    expect(handler).not.toHaveBeenCalled();
+  });
+
   it('respects enabled=false', () => {
     const handler = vi.fn();
     createRoot(() => createEscapeKey(handler, { enabled: () => false }));
