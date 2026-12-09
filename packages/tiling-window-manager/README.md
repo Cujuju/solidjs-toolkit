@@ -14,11 +14,19 @@ Split-pane tiles for SolidJS. Users resize tiles by dragging the gaps, re-dock t
 Opt-in features:
 
 - **Tab groups** (`tabs`, or `tabs={{ target }}`): a centre drop asks **Swap** or **Tab**; a drop on an element marked `data-twm-tab-target` (usually the header), or matching the `target` selector, joins as a tab directly. Put `<TabStrip tile={tile} label={…} />` in the header: click or arrow keys select, dragging along the strip reorders, dragging off it docks the tab elsewhere. With an `icon`, names fold away (inactive first) when room runs out, and a More button lists every tab. Placing on a tile's centre adds the new tile as a tab.
+- **Centre-drop actions** (`centerDropActions`): replace what a centre drop offers. The function receives the defaults `{ swap, tab }` (planned by the workspace) and returns the list: each action has a `label`, an optional `icon`, an optional `disabledReason(drop)` that returns why it can't run (shown as a tooltip on the disabled item), and `run({ movedId, targetId })`. One action runs at once; two or more open a menu, which the workspace positions, focuses and closes (Esc, a click outside, or a choice). The centre zone is offered only while some action is enabled. Unset, the list is Swap, plus Tab when tabs are on.
+
+  ```tsx
+  centerDropActions={({ swap }) => [
+    { ...swap, label: 'Swap charts' },
+    { label: 'Replace symbol', disabledReason: ({ movedId, targetId }) => (same(movedId, targetId) ? 'Same symbol' : undefined), run: replace },
+  ]}
+  ```
 - **Collapse** (`collapse`, or `collapse={{ barPx, stripPx }}`): `tile.collapse.set(edge)` folds a tile to a strip; the open neighbour on the other side shows its space, and reopening puts every tile back where it was. `expandAlone` / `collapseAlone` roll a split's siblings; each action has a `can…` check that gives a reason when it cannot run. `tile.collapse.peek()` tells a strip where its content could open and how far.
 - **Resize readout** (`readout`, or `readout={{ color }}`): while a gap is dragged, a panel shows every share and length in its split. Shift moves it to the other side.
 - **Guides** (`alignWith={[{ name, layout }]}`): a dragged gap snaps to the same-axis gaps of other layouts (sibling workspaces) laid out at this size, and the readout names the one it lined up with.
 - **Drop outside** (`onDropOutside`, `onDragPhase`): a drag released outside the browser window calls `onDropOutside(id, event)` instead of docking, so the host can hand the tile to another window. A lone tile can then be dragged too. `onDragPhase` reports `start`, `outside`, `inside` and `end` (before `onDropOutside`), for drawing where the tile would land.
-- **Overlay reports** (`onOverlayChange`): `true` while workspace UI covers the tiles (a tile or divider drag, the placement layer, the Swap/Tab menu, a tab strip's More menu), `false` when the last closes. A host with native views over tiles (an embedded `WebContentsView`) hides them meanwhile.
+- **Overlay reports** (`onOverlayChange`): `true` while workspace UI covers the tiles (a tile or divider drag, the placement layer, the centre-drop menu, a tab strip's More menu), `false` when the last closes. A host with native views over tiles (an embedded `WebContentsView`) hides them meanwhile.
 - **Keyboard placement** (`keyboardPlacement`, or `keyboardPlacement={{ label }}`): while placing, Tab moves between tiles, arrow keys pick a side (T picks the centre when tabs are on), Enter places and Esc cancels.
 
 ```tsx
