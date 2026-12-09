@@ -80,6 +80,15 @@
 .twm-dock-menu {
   position: fixed;
 }
+.twm-dock-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.twm-dock-menu-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+}
 .twm-tab-menu-item,
 .twm-dock-menu-item {
   padding: 6px 10px;
@@ -95,4 +104,9 @@
 .twm-dock-menu-item:hover,
 .twm-tab-menu-item[aria-checked='true'] {
   background: var(--twm-accent-soft, rgba(139, 92, 246, 0.18));
+}
+.twm-dock-menu-item:disabled {
+  cursor: default;
+  background: transparent;
+  color: var(--twm-text-muted, #9ca3af);
 }

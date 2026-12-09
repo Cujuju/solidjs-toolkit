@@ -6,7 +6,7 @@ import type { DropZone } from './tileTree.js';
 /** Pointer travel before a press on a tile's grip becomes a drag, so a plain click stays a click. */
 export const DOCK_THRESHOLD_PX = 6;
 const PRIMARY_BUTTON = 0;
-/** Moving a tile: an edge docks beside the target; the centre swaps with it (or offers Swap / Tab). */
+/** Moving a tile: an edge docks beside the target; the centre runs or offers the centre-drop actions. */
 export const MOVE_ZONES: readonly DropZone[] = ['left', 'right', 'top', 'bottom', 'center'];
 /** Controls inside a grip keep their own clicks and never start a drag. */
 const NO_DRAG = 'button, a, input, select, textarea, [data-twm-no-drag]';
@@ -20,7 +20,7 @@ export interface DockPreview extends TileHit {
   tabRect?: LayoutRect;
 }
 
-/** A centre drop waiting for Swap or Tab. */
+/** A centre drop waiting for its action. */
 export interface CenterDrop { movedId: string; targetId: string; x: number; y: number }
 
 /** A drag began, left or re-entered the window, or ended (released or cancelled). */
@@ -53,14 +53,14 @@ export function createDockGesture(deps: {
   targets: () => ReadonlyMap<string, LayoutRect>;
   /** A target the moved tile can never drop on: its own single-tile slot. */
   exclude: (movedId: string) => string | undefined;
-  /** `tab`: a drop on the target's tab header, which merges rather than docks or swaps. With `onCenterDrop`, a centre drop is valid when Swap or Tab is. */
+  /** `tab`: a drop on the target's tab header, which merges rather than docks or swaps. With `onCenterDrop`, a centre drop is valid when one of its actions is. */
   canDrop: (movedId: string, targetId: string, zone: DropZone, tab?: boolean) => boolean;
   onDrop: (movedId: string, targetId: string, zone: DropZone) => void;
   /** Set when tab groups are on: a tab-target drop joins the target as a tab. */
   onTab?: (movedId: string, targetId: string) => void;
   /** CSS selector for tab targets; defaults to `DEFAULT_TAB_TARGET`. */
   tabTarget?: () => string;
-  /** Set when tab groups are on: a centre drop asks Swap or Tab. */
+  /** Set: a centre drop goes here instead of `onDrop`. */
   onCenterDrop?: (drop: CenterDrop) => void;
   /** Set when tiles can leave the window: a release outside it hands the tile over instead of docking. */
   onDropOutside?: (movedId: string, event: PointerEvent) => void;

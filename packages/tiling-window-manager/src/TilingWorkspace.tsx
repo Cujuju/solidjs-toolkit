@@ -1,4 +1,5 @@
 import { createEffect, createMemo, createSignal, For, on, onCleanup, onMount, Show, untrack, type JSX } from 'solid-js';
+import { createCenterDropActions, type CenterDropAction, type CenterDropDefaults } from './centerDropActions.js';
 import { createDockGesture, DEFAULT_TAB_TARGET, type CenterDrop, type DragPhase } from './createDockGesture.js';
 import { createWorkspaceEdits } from './createWorkspaceEdits.js';
 import { DockMenu } from './DockMenu.js';
@@ -48,8 +49,13 @@ export interface TilingWorkspaceProps {
   heightPx?: number;
   /** Push mode: the shortest the workspace may be, such as the height that fills its scroller. Shrinking at it trades with the bottom tiles. */
   minHeightPx?: number;
-  /** Tab groups: a centre drop asks Swap or Tab; a drop on a tab target (`data-twm-tab-target`, or the `target` selector) joins as a tab. */
+  /** Tab groups: a centre drop also offers Tab; a drop on a tab target (`data-twm-tab-target`, or the `target` selector) joins as a tab. */
   tabs?: boolean | { target?: string };
+  /**
+   * What a centre drop offers, built from the defaults (Swap, and Tab when tabs are on). One action runs at once; several open a menu.
+   * The centre zone is offered only while some action is enabled.
+   */
+  centerDropActions?: (defaults: CenterDropDefaults) => readonly CenterDropAction[];
   /** Collapsible tiles: `tile.collapse` folds a slot to a strip of `barPx` (in a column) or `stripPx` (in a row). */
   collapse?: boolean | { barPx?: number; stripPx?: number };
   /** While a divider is dragged, show every share and length in its split. `color` tints a tile's cell. */
@@ -66,7 +72,7 @@ export interface TilingWorkspaceProps {
   /** A drag began, left or re-entered the window, or ended; `end` comes before `onDropOutside`. */
   onDragPhase?: (phase: DragPhase) => void;
   /**
-   * Workspace UI over the tiles opened (true) or closed (false): a tile or divider drag, the placement layer, the Swap/Tab
+   * Workspace UI over the tiles opened (true) or closed (false): a tile or divider drag, the placement layer, the centre-drop
    * menu or a tab strip's More menu. Lets a host hide native views drawn over tiles meanwhile.
    */
   onOverlayChange?: (open: boolean) => void;
@@ -145,23 +151,28 @@ export function TilingWorkspace(props: TilingWorkspaceProps) {
   const targets = createMemo(() => slotRects(layout()));
   const { change, editHeight, editStart, editSize, restructure, planFor, planTab, mergeTab, drop, collapseControls } =
     createWorkspaceEdits(props, { pushes, layoutSize, minHeightOf, baseOptions });
+  const centerActions = createCenterDropActions({
+    tabs: () => !!props.tabs,
+    custom: () => props.centerDropActions,
+    canSwap: (d) => planFor(d.movedId, d.targetId, 'center') !== null, swap: (d) => drop(d.movedId, d.targetId, 'center'),
+    canTab: (d) => planTab(d.movedId, d.targetId) !== null, tab: (d) => mergeTab(d.movedId, d.targetId),
+  });
   const dockGesture = createDockGesture({
     container: () => container,
     targets,
     exclude: (movedId) => (findSlot(props.layout, movedId)?.slot.kind === 'tile' ? movedId : undefined),
     canDrop: (movedId, targetId, zone, tab) => {
       if (tab) return planTab(movedId, targetId) !== null;
-      // With tabs on, the centre opens the Swap / Tab menu, which needs one choice that fits.
-      return planFor(movedId, targetId, zone) !== null || (zone === 'center' && !!props.tabs && planTab(movedId, targetId) !== null);
+      // The centre runs or offers the centre actions, so it needs one that is enabled.
+      return zone === 'center' ? centerActions.canDrop({ movedId, targetId }) : planFor(movedId, targetId, zone) !== null;
     },
     onDrop: drop,
     tabTarget: () => (typeof props.tabs === 'object' && props.tabs.target) || DEFAULT_TAB_TARGET,
-    // Getters: the gesture reads whether each hook is set at press time. Without tabs the tab hooks
-    // are unset, so a centre drop falls through to a swap instead of an ignored menu request.
+    // Getters: the gesture reads whether each hook is set at press time. Without tabs, tab-target drops are off.
     get onTab() {
       return props.tabs ? mergeTab : undefined;
     },
-    get onCenterDrop() { return props.tabs ? setCenterDrop : undefined; },
+    onCenterDrop: (request) => centerActions.choose(request, () => setCenterDrop(request)),
     get onDropOutside() { return props.onDropOutside; },
     get onDragPhase() { return props.onDragPhase; },
   });
@@ -253,7 +264,7 @@ export function TilingWorkspace(props: TilingWorkspaceProps) {
         {(preview) => (
           <>
             <DockZoneGuides style={box(preview().rect)} active={preview().tabRect ? undefined : preview().zone}
-              available={dockGesture.available()} centerLabel={props.tabs ? 'Swap / Tab' : 'Swap'} />
+              available={dockGesture.available()} centerLabel={centerActions.label()} />
             <Show when={dockGesture.available().has('center') && preview().tabRect}>
               {(bar) => <div aria-hidden="true" class="twm-preview" data-zone="tab" style={box(bar())} />}
             </Show>
@@ -261,16 +272,8 @@ export function TilingWorkspace(props: TilingWorkspaceProps) {
         )}
       </Show>
       <Show when={centerDrop()} keyed>
-        {(menu) => {
-          const close = () => setCenterDrop(null);
-          // Each choice is planned like a direct drop; one that does not fit is disabled.
-          return (
-            <DockMenu x={menu.x} y={menu.y} onClose={close}
-              canSwap={planFor(menu.movedId, menu.targetId, 'center') !== null} canTab={planTab(menu.movedId, menu.targetId) !== null}
-              onSwap={() => { close(); drop(menu.movedId, menu.targetId, 'center'); }}
-              onTab={() => { close(); mergeTab(menu.movedId, menu.targetId); }} />
-          );
-        }}
+        {(menu) => <DockMenu x={menu.x} y={menu.y} drop={{ movedId: menu.movedId, targetId: menu.targetId }}
+          actions={centerActions.actions()} onClose={() => setCenterDrop(null)} />}
       </Show>
       <Show when={!props.layout && !props.placing}>{props.empty}</Show>
       <Show when={props.layout && props.placing}>
