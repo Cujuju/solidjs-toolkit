@@ -1,6 +1,6 @@
 import { createEffect, createMemo, createSignal, For, on, onCleanup, onMount, Show, untrack, type JSX } from 'solid-js';
 import { createCenterDropActions, type CenterDropAction, type CenterDropDefaults } from './centerDropActions.js';
-import { createDockGesture, DEFAULT_TAB_TARGET, type CenterDrop, type DragPhase } from './createDockGesture.js';
+import { createDockGesture, DEFAULT_TAB_TARGET, type CenterDrop, type DockRelease, type DragPhase } from './createDockGesture.js';
 import { createWorkspaceEdits } from './createWorkspaceEdits.js';
 import { DockMenu } from './DockMenu.js';
 import { DockZoneGuides } from './DockZoneGuides.js';
@@ -69,8 +69,15 @@ export interface TilingWorkspaceProps {
   onPlacingCancel?: () => void;
   /** Tiles may leave the window: a drag released outside it calls this instead of docking. A lone tile can then drag too. */
   onDropOutside?: (id: string, event: PointerEvent) => void;
-  /** A drag began, left or re-entered the window, or ended; `end` comes before `onDropOutside`. */
+  /** A drag began, left or re-entered the window, or ended; `end` comes before `onDropOutside` and `onRelease`. */
   onDragPhase?: (phase: DragPhase) => void;
+  /** Each pointer move of a tile drag, so the host can preview drops beyond the workspace. */
+  onDragMove?: (id: string, event: PointerEvent) => void;
+  /**
+   * Runs first on a tile drag's release with the drop the workspace would apply (null: none). Return true when the host
+   * handled it: no dock, swap, tab, centre action or `onDropOutside` follows. A lone tile can then drag too.
+   */
+  onRelease?: (id: string, drop: DockRelease | null, event: PointerEvent) => boolean;
   /**
    * Workspace UI over the tiles opened (true) or closed (false): a tile or divider drag, the placement layer, the centre-drop
    * menu or a tab strip's More menu. Lets a host hide native views drawn over tiles meanwhile.
@@ -175,6 +182,8 @@ export function TilingWorkspace(props: TilingWorkspaceProps) {
     onCenterDrop: (request) => centerActions.choose(request, () => setCenterDrop(request)),
     get onDropOutside() { return props.onDropOutside; },
     get onDragPhase() { return props.onDragPhase; },
+    get onDragMove() { return props.onDragMove; },
+    get onRelease() { return props.onRelease; },
   });
 
   const [resizing, setResizing] = createSignal(false);
