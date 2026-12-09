@@ -23,6 +23,9 @@ export interface DockPreview extends TileHit {
 /** A centre drop waiting for its action. */
 export interface CenterDrop { movedId: string; targetId: string; x: number; y: number }
 
+/** The drop a release would apply here, offered to `onRelease` first. `tab`: on a tab target. */
+export interface DockRelease { targetId: string; zone: DropZone; tab: boolean }
+
 /** A drag began, left or re-entered the window, or ended (released or cancelled). */
 export type DragPhase = 'start' | 'outside' | 'inside' | 'end';
 
@@ -64,8 +67,12 @@ export function createDockGesture(deps: {
   onCenterDrop?: (drop: CenterDrop) => void;
   /** Set when tiles can leave the window: a release outside it hands the tile over instead of docking. */
   onDropOutside?: (movedId: string, event: PointerEvent) => void;
-  /** Reports each drag phase; `end` comes before `onDropOutside`. */
+  /** Reports each drag phase; `end` comes before `onDropOutside` and `onRelease`. */
   onDragPhase?: (phase: DragPhase) => void;
+  /** Each pointer move of an active drag, inside the window or not. */
+  onDragMove?: (movedId: string, event: PointerEvent) => void;
+  /** Runs first on a drag's release with the drop it would apply (null: none here). True: the host handled it, so nothing else runs. */
+  onRelease?: (movedId: string, drop: DockRelease | null, event: PointerEvent) => boolean;
 }) {
   const [preview, setPreview] = createSignal<DockPreview | null>(null);
   const [dragging, setDragging] = createSignal<string | null>(null);
@@ -112,13 +119,17 @@ export function createDockGesture(deps: {
         deps.onDragPhase?.(outside ? 'outside' : 'inside');
       }
       setPointer({ clientX: next.clientX, clientY: next.clientY });
+      deps.onDragMove?.(movedId, next);
     };
     // One batch: a centre drop's menu opens in the same update that ends the drag, so no state in between shows.
     const release = (next: PointerEvent) => batch(() => {
-      const leftWindow = dragging() !== null && !insideViewport(next);
-      const hit = dragging() ? hitTest(movedId, next) : null;
+      const wasDragging = dragging() !== null;
+      const leftWindow = wasDragging && !insideViewport(next);
+      const hit = wasDragging ? hitTest(movedId, next) : null;
       const target = hit && deps.canDrop(movedId, hit.targetId, hit.zone, !!hit.tabRect) ? hit : null;
       finish();
+      const drop = target && { targetId: target.targetId, zone: target.zone, tab: !!target.tabRect };
+      if (wasDragging && deps.onRelease?.(movedId, drop, next)) return;
       if (leftWindow && deps.onDropOutside) {
         deps.onDropOutside(movedId, next);
         return;
@@ -157,8 +168,8 @@ export function createDockGesture(deps: {
   /** A press on a grip (`pointerdown` or `mousedown`): it becomes a drag once the pointer travels past the threshold. */
   function start(movedId: string, event: MouseEvent) {
     if (event.button !== PRIMARY_BUTTON || (event.target as Element | null)?.closest?.(NO_DRAG)) return;
-    // A lone tile has nowhere to dock here, but may still leave the window.
-    if (deps.targets().size < 2 && deps.exclude(movedId) === movedId && !deps.onDropOutside) return;
+    // A lone tile has nowhere to dock here, but may still leave the window or go to the host.
+    if (deps.targets().size < 2 && deps.exclude(movedId) === movedId && !deps.onDropOutside && !deps.onRelease) return;
     track(movedId, event.clientX, event.clientY, false);
   }
 
