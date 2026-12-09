@@ -10,6 +10,8 @@ const PRIMARY_BUTTON = 0;
 export const MOVE_ZONES: readonly DropZone[] = ['left', 'right', 'top', 'bottom', 'center'];
 /** Controls inside a grip keep their own clicks and never start a drag. */
 const NO_DRAG = 'button, a, input, select, textarea, [data-twm-no-drag]';
+/** Marks a control that is itself a grip: a press drags the tile, and a click without travel still reaches it. */
+export const GRIP_ATTR = 'data-twm-grip';
 /** Marks an element (usually a tile's header) where a drop joins that tile's slot as a tab. */
 export const TAB_TARGET_ATTR = 'data-twm-tab-target';
 /** Finds tab targets when the host names none. */
@@ -105,7 +107,21 @@ export function createDockGesture(deps: {
     return bar ? { ...hit, zone: 'center', tabRect: bar } : hit;
   }
 
-  function track(movedId: string, startX: number, startY: number, alreadyDragging: boolean) {
+  /** A drag released back over its grip control must not click it. The gesture's click precedes any new press. */
+  function swallowClickOn(grip: Element) {
+    const stop = () => {
+      window.removeEventListener('click', swallow, true);
+      window.removeEventListener('pointerdown', stop, true);
+    };
+    const swallow = (event: MouseEvent) => {
+      if (event.target instanceof Node && grip.contains(event.target)) { event.preventDefault(); event.stopPropagation(); }
+      stop();
+    };
+    window.addEventListener('click', swallow, true);
+    window.addEventListener('pointerdown', stop, true);
+  }
+
+  function track(movedId: string, startX: number, startY: number, alreadyDragging: boolean, grip?: Element) {
     cancel();
     let outside = false;
     const beginDrag = () => { setDragging(movedId); deps.onDragPhase?.('start'); };
@@ -127,6 +143,7 @@ export function createDockGesture(deps: {
       const leftWindow = wasDragging && !insideViewport(next);
       const hit = wasDragging ? hitTest(movedId, next) : null;
       const target = hit && deps.canDrop(movedId, hit.targetId, hit.zone, !!hit.tabRect) ? hit : null;
+      if (wasDragging && grip) swallowClickOn(grip);
       finish();
       const drop = target && { targetId: target.targetId, zone: target.zone, tab: !!target.tabRect };
       if (wasDragging && deps.onRelease?.(movedId, drop, next)) return;
@@ -167,10 +184,11 @@ export function createDockGesture(deps: {
 
   /** A press on a grip (`pointerdown` or `mousedown`): it becomes a drag once the pointer travels past the threshold. */
   function start(movedId: string, event: MouseEvent) {
-    if (event.button !== PRIMARY_BUTTON || (event.target as Element | null)?.closest?.(NO_DRAG)) return;
+    const control = (event.target as Element | null)?.closest?.(NO_DRAG);
+    if (event.button !== PRIMARY_BUTTON || (control && !control.hasAttribute(GRIP_ATTR))) return;
     // A lone tile has nowhere to dock here, but may still leave the window or go to the host.
     if (deps.targets().size < 2 && deps.exclude(movedId) === movedId && !deps.onDropOutside && !deps.onRelease) return;
-    track(movedId, event.clientX, event.clientY, false);
+    track(movedId, event.clientX, event.clientY, false, control ?? undefined);
   }
 
   /** Continues a drag that began elsewhere (a tab pulled off its strip) from `event`. */
