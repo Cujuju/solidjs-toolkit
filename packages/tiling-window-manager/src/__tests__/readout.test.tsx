@@ -56,7 +56,7 @@ describe('resize readout and guides', () => {
     const workspace = container.querySelector('.twm')!;
     expect(workspace.hasAttribute('data-readout-active')).toBe(false);
     fireEvent.pointerDown(handle, { button: 0, clientX: 205, pointerId: 1 });
-    fireEvent.pointerMove(handle, { clientX: 108, pointerId: 1 });
+    fireEvent.pointerMove(handle, { buttons: 1, clientX: 108, pointerId: 1 });
     expect(workspace.hasAttribute('data-readout-active')).toBe(true);
     const readout = container.querySelector('.twm-readout')!;
     expect(readout.textContent).toContain('Aligned with Other');

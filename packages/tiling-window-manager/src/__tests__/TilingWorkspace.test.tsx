@@ -45,7 +45,7 @@ describe('TilingWorkspace', () => {
   it('docks a dragged tile where it is released', () => {
     const { getByTestId, layout } = setup(pair);
     fireEvent.pointerDown(getByTestId('grip-a'), { button: 0, clientX: 100, clientY: 150 });
-    fireEvent.pointerMove(window, { clientX: 300, clientY: 290 });
+    fireEvent.pointerMove(window, { buttons: 1, clientX: 300, clientY: 290 });
     fireEvent.pointerUp(window, { clientX: 300, clientY: 290 });
     const next = layout() as Extract<TileNode, { kind: 'split' }>;
     expect(next).toEqual({ kind: 'split', dir: 'column', sizes: [1, 1], children: [t('b'), t('a')] });
@@ -60,7 +60,7 @@ describe('TilingWorkspace', () => {
       </TilingWorkspace>
     ));
     fireEvent.pointerDown(getByTestId('grip-a'), { button: 0, clientX: 100, clientY: 150 });
-    fireEvent.pointerMove(window, { clientX: 300, clientY: 290 });
+    fireEvent.pointerMove(window, { buttons: 1, clientX: 300, clientY: 290 });
     fireEvent.pointerUp(window, { clientX: 300, clientY: 290 });
     expect(onLayoutChange).toHaveBeenCalledTimes(docks ? 1 : 0);
   });
@@ -68,13 +68,13 @@ describe('TilingWorkspace', () => {
   it('keeps five guides on the hovered tile even when the move will reflow the layout', () => {
     const { container, getByTestId, layout } = setup(pair);
     fireEvent.pointerDown(getByTestId('grip-a'), { button: 0, clientX: 100, clientY: 150 });
-    fireEvent.pointerMove(window, { clientX: 400, clientY: 150 });
+    fireEvent.pointerMove(window, { buttons: 1, clientX: 400, clientY: 150 });
     const guides = container.querySelector<HTMLElement>('.twm-dock-guides')!;
     expect(guides.style.left).toBe(tileBox(container, 'b').left);
     expect(guides.style.width).toBe(tileBox(container, 'b').width);
     expect(guides.querySelectorAll('.twm-dock-label')).toHaveLength(5);
     expect(guides.querySelector('[data-active]')?.getAttribute('data-zone')).toBe('right');
-    fireEvent.pointerMove(window, { clientX: 300, clientY: 290 });
+    fireEvent.pointerMove(window, { buttons: 1, clientX: 300, clientY: 290 });
     expect(guides.querySelector('[data-active]')?.getAttribute('data-zone')).toBe('bottom');
     expect(layout()).toBe(pair);
     fireEvent.keyDown(window, { key: 'Escape' });
@@ -84,7 +84,7 @@ describe('TilingWorkspace', () => {
   it('marks an undersized split unavailable and ignores a release there', () => {
     const { container, getByTestId, onLayoutChange } = setup(pair, undefined, HEIGHT / 2);
     fireEvent.pointerDown(getByTestId('grip-a'), { button: 0, clientX: 100, clientY: 150 });
-    fireEvent.pointerMove(window, { clientX: 300, clientY: 290 });
+    fireEvent.pointerMove(window, { buttons: 1, clientX: 300, clientY: 290 });
     expect(container.querySelector('[data-zone="bottom"][data-active][data-blocked]')).not.toBeNull();
     expect(container.querySelector('[data-zone="right"][data-blocked]')).toBeNull();
     fireEvent.pointerUp(window, { clientX: 300, clientY: 290 });
@@ -95,7 +95,7 @@ describe('TilingWorkspace', () => {
   it('updates the guide and active zone when a tile resizes under a stationary pointer', () => {
     const { container, getByTestId, setLayout } = setup(pair);
     fireEvent.pointerDown(getByTestId('grip-a'), { button: 0, clientX: 100, clientY: 150 });
-    fireEvent.pointerMove(window, { clientX: 230, clientY: 150 });
+    fireEvent.pointerMove(window, { buttons: 1, clientX: 230, clientY: 150 });
     const guides = container.querySelector<HTMLElement>('.twm-dock-guides')!;
     const active = () => guides.querySelector('[data-active]')?.getAttribute('data-zone');
     expect(guides.style.width).toBe('200px');
@@ -138,7 +138,7 @@ describe('TilingWorkspace', () => {
   it('ignores a press on a control inside the grip', () => {
     const { getByText, onLayoutChange } = setup(pair);
     fireEvent.pointerDown(getByText('Remove a'), { button: 0, clientX: 100, clientY: 150 });
-    fireEvent.pointerMove(window, { clientX: 300, clientY: 290 });
+    fireEvent.pointerMove(window, { buttons: 1, clientX: 300, clientY: 290 });
     fireEvent.pointerUp(window, { clientX: 300, clientY: 290 });
     expect(onLayoutChange).not.toHaveBeenCalled();
   });
@@ -164,7 +164,7 @@ describe('TilingWorkspace drop outside', () => {
   it('hands a tile released outside the window to the host and keeps the layout', () => {
     const { getByTestId, layout, onDropOutside, phases } = setupOutside(pair);
     fireEvent.pointerDown(getByTestId('grip-a'), { button: 0, clientX: 100, clientY: 150 });
-    fireEvent.pointerMove(window, { clientX: OUTSIDE_X, clientY: 150 });
+    fireEvent.pointerMove(window, { buttons: 1, clientX: OUTSIDE_X, clientY: 150 });
     fireEvent.pointerUp(window, { clientX: OUTSIDE_X, clientY: 150 });
     expect(onDropOutside).toHaveBeenCalledWith('a', expect.any(PointerEvent));
     expect(layout()).toEqual(pair);
@@ -174,8 +174,8 @@ describe('TilingWorkspace drop outside', () => {
   it('docks normally after the drag comes back inside', () => {
     const { getByTestId, layout, onDropOutside, phases } = setupOutside(pair);
     fireEvent.pointerDown(getByTestId('grip-a'), { button: 0, clientX: 100, clientY: 150 });
-    fireEvent.pointerMove(window, { clientX: OUTSIDE_X, clientY: 150 });
-    fireEvent.pointerMove(window, { clientX: 300, clientY: 290 });
+    fireEvent.pointerMove(window, { buttons: 1, clientX: OUTSIDE_X, clientY: 150 });
+    fireEvent.pointerMove(window, { buttons: 1, clientX: 300, clientY: 290 });
     fireEvent.pointerUp(window, { clientX: 300, clientY: 290 });
     expect(onDropOutside).not.toHaveBeenCalled();
     expect(layout()).toEqual({ kind: 'split', dir: 'column', sizes: [1, 1], children: [t('b'), t('a')] });
@@ -185,21 +185,21 @@ describe('TilingWorkspace drop outside', () => {
   it('lets a lone tile drag out only when the host takes drops outside', () => {
     const lone = setupOutside(t('a'));
     fireEvent.pointerDown(lone.getByTestId('grip-a'), { button: 0, clientX: 100, clientY: 150 });
-    fireEvent.pointerMove(window, { clientX: OUTSIDE_X, clientY: 150 });
+    fireEvent.pointerMove(window, { buttons: 1, clientX: OUTSIDE_X, clientY: 150 });
     fireEvent.pointerUp(window, { clientX: OUTSIDE_X, clientY: 150 });
     expect(lone.onDropOutside).toHaveBeenCalledWith('a', expect.any(PointerEvent));
     cleanup();
 
     const fixed = setupOutside(t('a'), false);
     fireEvent.pointerDown(fixed.getByTestId('grip-a'), { button: 0, clientX: 100, clientY: 150 });
-    fireEvent.pointerMove(window, { clientX: OUTSIDE_X, clientY: 150 });
+    fireEvent.pointerMove(window, { buttons: 1, clientX: OUTSIDE_X, clientY: 150 });
     expect(fixed.phases).toEqual([]);
   });
 
   it('ends the phase when Escape cancels the drag', () => {
     const { getByTestId, onDropOutside, phases } = setupOutside(pair);
     fireEvent.pointerDown(getByTestId('grip-a'), { button: 0, clientX: 100, clientY: 150 });
-    fireEvent.pointerMove(window, { clientX: OUTSIDE_X, clientY: 150 });
+    fireEvent.pointerMove(window, { buttons: 1, clientX: OUTSIDE_X, clientY: 150 });
     fireEvent.keyDown(window, { key: 'Escape' });
     fireEvent.pointerUp(window, { clientX: OUTSIDE_X, clientY: 150 });
     expect(onDropOutside).not.toHaveBeenCalled();
@@ -216,7 +216,7 @@ describe('TilingWorkspace mouse-down grips', () => {
       </TilingWorkspace>
     ));
     fireEvent.mouseDown(getByTestId('grip-a'), { button: 0, clientX: 100, clientY: 150 });
-    fireEvent.pointerMove(window, { clientX: 300, clientY: 290 });
+    fireEvent.pointerMove(window, { buttons: 1, clientX: 300, clientY: 290 });
     fireEvent.pointerUp(window, { clientX: 300, clientY: 290 });
     expect(layout()).toEqual({ kind: 'split', dir: 'column', sizes: [1, 1], children: [t('b'), t('a')] });
   });

@@ -26,7 +26,7 @@ describe('TilingWorkspace', () => {
     document.elementsFromPoint = () => [getByTestId('grip-b')];
     try {
       fireEvent.pointerDown(getByTestId('grip-c'), { button: 0, clientX: WIDTH / 2, clientY: 160 });
-      fireEvent.pointerMove(window, { clientX: WIDTH - strip / 2, clientY: 50 });
+      fireEvent.pointerMove(window, { buttons: 1, clientX: WIDTH - strip / 2, clientY: 50 });
       expect(container.querySelector('.twm-preview[data-zone="tab"]')).toBeNull();
     } finally {
       delete (document as { elementsFromPoint?: unknown }).elementsFromPoint;
@@ -52,7 +52,7 @@ describe('TilingWorkspace', () => {
       ));
       const dragCToB = (release: boolean) => {
         fireEvent.pointerDown(view.getByTestId('grip-c'), { button: 0, clientX: WIDTH / 2, clientY: 200 });
-        fireEvent.pointerMove(window, onB);
+        fireEvent.pointerMove(window, { ...onB, buttons: 1 });
         if (release) fireEvent.pointerUp(window, onB);
       };
       return { ...view, onLayoutChange, dragCToB };
@@ -98,7 +98,7 @@ describe('TilingWorkspace', () => {
     ));
     const centreB = { clientX: WIDTH / 2, clientY: tileMin + GAP + tileMin / 2 };
     fireEvent.pointerDown(getByTestId('grip-c'), { button: 0, clientX: WIDTH / 2, clientY: rendered - tileMin / 2 });
-    fireEvent.pointerMove(window, centreB);
+    fireEvent.pointerMove(window, { ...centreB, buttons: 1 });
     fireEvent.pointerUp(window, centreB);
     fireEvent.click(getByRole('menuitem', { name: 'Tab' }));
     const [next, heightPx] = valueAt(onLayoutChange.mock.calls, 0);
@@ -117,7 +117,7 @@ describe('TilingWorkspace', () => {
     ));
     const centre = { clientX: WIDTH / 2, clientY: bar + GAP + 50 };
     fireEvent.pointerDown(getByTestId('grip-a'), { button: 0, clientX: WIDTH / 2, clientY: bar / 2 });
-    fireEvent.pointerMove(window, centre);
+    fireEvent.pointerMove(window, { ...centre, buttons: 1 });
     fireEvent.pointerUp(window, centre);
     expect(getByRole('menu')).toBeTruthy();
   });

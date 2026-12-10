@@ -38,3 +38,11 @@ export { createOutsideScrollDismiss } from './createOutsideScrollDismiss.js';
 export { safeAddEventListener, getGlobalTarget } from './_internal/safeEvent.js';
 // One clamp rect for every floating layer: the window minus host-reserved edges (title bars).
 export { floatingBounds, FLOATING_INSET_VARS, type FloatingBounds } from './_internal/floatingBounds.js';
+// One press-to-release lifecycle for every pointer drag: each way a drag ends runs one path that swallows its trailing click.
+export {
+  trackPointerDrag,
+  type PointerDrag,
+  type PointerDragEnd,
+  type PointerDragEndReason,
+  type TrackPointerDragOptions,
+} from './_internal/trackPointerDrag.js';

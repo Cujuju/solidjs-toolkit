@@ -171,7 +171,7 @@ describe('TabStrip host options', () => {
     if (gesture === 'click after vertical drift') {
       const clientX = tabWidth * 1.5;
       fireEvent.pointerDown(otherTab, { button: 0, clientX, clientY: centerY });
-      fireEvent.pointerMove(window, { clientX, clientY: centerY + DOCK_THRESHOLD_PX + 1 });
+      fireEvent.pointerMove(window, { buttons: 1, clientX, clientY: centerY + DOCK_THRESHOLD_PX + 1 });
       fireEvent.pointerUp(window);
       fireEvent.click(otherTab, { detail: 1 });
       expect(layout()).toEqual({ ...tabGroup, active: 1 });
@@ -180,10 +180,10 @@ describe('TabStrip host options', () => {
 
     const clientX = tabWidth / 2;
     fireEvent.pointerDown(firstTab, { button: 0, clientX, clientY: centerY });
-    fireEvent.pointerMove(window, { clientX: clientX + DOCK_THRESHOLD_PX, clientY: centerY });
+    fireEvent.pointerMove(window, { buttons: 1, clientX: clientX + DOCK_THRESHOLD_PX, clientY: centerY });
     const cancel = gesture === 'cancel with Escape';
     const moveX = cancel ? tabWidth * 1.75 : tabWidth * 1.05;
-    fireEvent.pointerMove(window, { clientX: moveX, clientY: centerY });
+    fireEvent.pointerMove(window, { buttons: 1, clientX: moveX, clientY: centerY });
     expect(getByRole('tablist').firstElementChild).toBe(otherTab);
     if (cancel) {
       firstTab.addEventListener('keydown', (event) => event.stopPropagation(), { once: true });

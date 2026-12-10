@@ -37,7 +37,7 @@ describe('ResizeHandle drag', () => {
     workspace.getBoundingClientRect = () => ({ top, left: 0, right: 400, bottom: 500, width: 400, height: 500, x: 0, y: top, toJSON: () => ({}) });
     const handle = workspace.querySelector('[role="separator"]')!;
     fireEvent.pointerDown(handle, { button: 0, clientY: 104, pointerId: 1 });
-    fireEvent.pointerMove(handle, { clientY: 124, pointerId: 1 });
+    fireEvent.pointerMove(handle, { buttons: 1, clientY: 124, pointerId: 1 });
     expect(onDraft).toHaveBeenLastCalledWith(20, expect.anything());
     // The page scrolls 50px down: the workspace moves up, the pointer stays put.
     top = -50;

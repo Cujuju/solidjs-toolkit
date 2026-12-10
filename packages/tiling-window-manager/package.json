@@ -51,6 +51,7 @@
     "layout"
   ],
   "peerDependencies": {
+    "@cujuju/solidjs-hooks": "workspace:^",
     "solid-js": ">=1.7.0"
   },
   "scripts": {
@@ -60,6 +61,7 @@
     "prepublishOnly": "pnpm run build"
   },
   "devDependencies": {
+    "@cujuju/solidjs-hooks": "workspace:^",
     "@solidjs/testing-library": "^0.8.0",
     "@testing-library/jest-dom": "^6.9.1",
     "jsdom": "^26.1.0",

@@ -1,3 +1,4 @@
+import { trackPointerDrag, type PointerDrag } from '@cujuju/solidjs-hooks';
 import { createSignal, onCleanup, type Accessor } from 'solid-js';
 import { DOCK_THRESHOLD_PX } from '../createDockGesture.js';
 import type { TabGroup } from '../tileContext.js';
@@ -52,92 +53,70 @@ export function createTabDrag(deps: {
   const [draggedId, setDraggedId] = createSignal<string | null>(null);
   const ids = () => order() ?? deps.group()?.ids ?? [];
   const boxOf = (id: string) => deps.button(id)?.getBoundingClientRect();
-  let suppressClick = false;
-  let endPress: (() => void) | undefined;
-  onCleanup(() => endPress?.());
+  let active: PointerDrag | undefined;
+  onCleanup(() => active?.end());
 
   const press = (id: string, event: PointerEvent) => {
-    suppressClick = false;
     const list = deps.list();
     const options = deps.options();
     if (event.button !== PRIMARY_BUTTON || !list || options?.canStart?.(event) === false) return;
 
     const overlap = options?.reorder === 'edge-overlap';
     const { clientX: startX, clientY: startY } = event;
-    let moved = false;
     let edgeDrag: EdgeDrag | undefined;
-    const move = (next: PointerEvent) => {
-      const deltaX = next.clientX - startX;
-      if (!moved && !overlap && Math.hypot(deltaX, next.clientY - startY) < DOCK_THRESHOLD_PX) return;
-      const band = list.getBoundingClientRect();
-      const outsideY = next.clientY < band.top - DOCK_THRESHOLD_PX || next.clientY > band.bottom + DOCK_THRESHOLD_PX;
-      const outsideX = next.clientX < band.left - DOCK_THRESHOLD_PX || next.clientX > band.right + DOCK_THRESHOLD_PX;
-      if (outsideY || (options?.dockBoundary === 'bounds' && outsideX)) {
-        moved = true;
-        finish(false);
-        deps.group()?.drag(id, next);
-        return;
-      }
-
-      if (!moved) {
-        if (overlap) {
-          if (Math.abs(deltaX) < REORDER_THRESHOLD_PX) return;
-          const initial = ids();
-          const rects = initial.map(boxOf);
-          const source = initial.indexOf(id);
-          const rect = rects[source];
-          if (!rect) return;
-          edgeDrag = { ids: initial, rects, source, rect, startX: next.clientX };
+    active?.end();
+    const gesture = trackPointerDrag({
+      press: event,
+      onMove: (next) => {
+        const deltaX = next.clientX - startX;
+        if (!gesture.engaged() && !overlap && Math.hypot(deltaX, next.clientY - startY) < DOCK_THRESHOLD_PX) return;
+        const band = list.getBoundingClientRect();
+        const outsideY = next.clientY < band.top - DOCK_THRESHOLD_PX || next.clientY > band.bottom + DOCK_THRESHOLD_PX;
+        const outsideX = next.clientX < band.left - DOCK_THRESHOLD_PX || next.clientX > band.right + DOCK_THRESHOLD_PX;
+        if (outsideY || (options?.dockBoundary === 'bounds' && outsideX)) {
+          // Hand-off: the tile drag takes over this same press.
+          gesture.engage();
+          gesture.end();
+          deps.group()?.drag(id, next);
+          return;
         }
-        moved = true;
-        setDraggedId(id);
-        if (edgeDrag) return;
-      }
 
-      const shown = ids();
-      const previous = shown.indexOf(id);
-      const others = (edgeDrag?.ids ?? shown).filter((other) => other !== id);
-      const target = edgeDrag ? edgeTarget(edgeDrag, next.clientX, previous) : others.filter((other) => {
-        const box = boxOf(other);
-        return box !== undefined && box.left + box.width / 2 < next.clientX;
-      }).length;
-      if (edgeDrag && target === previous) return;
-      others.splice(target, 0, id);
-      setOrder(others);
-    };
+        if (!gesture.engaged()) {
+          if (overlap) {
+            if (Math.abs(deltaX) < REORDER_THRESHOLD_PX) return;
+            const initial = ids();
+            const rects = initial.map(boxOf);
+            const source = initial.indexOf(id);
+            const rect = rects[source];
+            if (!rect) return;
+            edgeDrag = { ids: initial, rects, source, rect, startX: next.clientX };
+          }
+          gesture.engage();
+          setDraggedId(id);
+          if (edgeDrag) return;
+        }
 
-    const up = () => finish(true);
-    const cancel = () => finish(false);
-    const escape = (key: KeyboardEvent) => { if (moved && key.key === 'Escape') cancel(); };
-    const finish = (commit: boolean) => {
-      endPress?.();
-      const shown = order();
-      setOrder(null);
-      setDraggedId(null);
-      suppressClick = moved;
-      if (commit && shown) deps.group()?.move(id, shown.indexOf(id));
-    };
-
-    endPress?.();
-    endPress = () => {
-      window.removeEventListener('pointermove', move);
-      window.removeEventListener('pointerup', up);
-      window.removeEventListener('pointercancel', cancel);
-      window.removeEventListener('keydown', escape, true);
-      window.removeEventListener('blur', cancel);
-      endPress = undefined;
-    };
-    window.addEventListener('pointermove', move);
-    window.addEventListener('pointerup', up);
-    window.addEventListener('pointercancel', cancel);
-    window.addEventListener('keydown', escape, true);
-    window.addEventListener('blur', cancel);
+        const shown = ids();
+        const previous = shown.indexOf(id);
+        const others = (edgeDrag?.ids ?? shown).filter((other) => other !== id);
+        const target = edgeDrag ? edgeTarget(edgeDrag, next.clientX, previous) : others.filter((other) => {
+          const box = boxOf(other);
+          return box !== undefined && box.left + box.width / 2 < next.clientX;
+        }).length;
+        if (edgeDrag && target === previous) return;
+        others.splice(target, 0, id);
+        setOrder(others);
+      },
+      onEnd: ({ reason }) => {
+        if (active === gesture) active = undefined;
+        const shown = order();
+        setOrder(null);
+        setDraggedId(null);
+        if (reason === 'release' && shown) deps.group()?.move(id, shown.indexOf(id));
+      },
+    });
+    active = gesture;
   };
 
-  const consumeClick = (event: MouseEvent): boolean => {
-    if (!suppressClick || event.detail === 0) return false;
-    suppressClick = false;
-    return true;
-  };
-  return { ids, draggedId, press, consumeClick };
+  return { ids, draggedId, press };
 }

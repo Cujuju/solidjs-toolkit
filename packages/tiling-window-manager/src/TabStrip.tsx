@@ -57,7 +57,7 @@ export function TabStrip(props: TabStripProps) {
   let menuEl: HTMLDivElement | undefined;
 
   const group = () => props.tile.tabs();
-  const { ids, draggedId, press, consumeClick } = createTabDrag({
+  const { ids, draggedId, press } = createTabDrag({
     group,
     list: () => list,
     button: (id) => buttons.get(id)?.button,
@@ -194,7 +194,7 @@ export function TabStrip(props: TabStripProps) {
                   id={attributes()?.id} aria-controls={attributes()?.['aria-controls']} class={attributes()?.class ?? 'twm-tab'}
                   tabIndex={active() ? 0 : -1} data-dragging={draggedId() === id || undefined}
                   onPointerDown={(event) => press(id, event)}
-                  onClick={(event) => { if (!consumeClick(event)) select(id); }}
+                  onClick={() => select(id)}
                   onKeyDown={(event) => navigate(event, index())}>
                   {props.wrapTab ? props.wrapTab(id, showName, content) : content}
                 </button>

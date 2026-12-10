@@ -116,6 +116,8 @@ export function move(to: number, axis: 'x' | 'y' = 'x'): void {
       clientX: axis === 'x' ? to : 0,
       clientY: axis === 'y' ? to : 0,
       bubbles: true,
+      // A real drag's moves report the held button; none held means a lost release.
+      buttons: 1,
     }),
   );
 }

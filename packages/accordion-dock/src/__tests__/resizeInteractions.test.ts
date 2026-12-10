@@ -181,7 +181,7 @@ describe('createResize — one pointer, one primary press, one gesture', () => {
   const SECOND_POINTER = 2;
 
   function pointer(type: string, at: number, pointerId: number, button = 0): PointerEvent {
-    return new PointerEvent(type, { clientX: at, bubbles: true, pointerId, button });
+    return new PointerEvent(type, { clientX: at, bubbles: true, pointerId, button, buttons: type === 'pointermove' ? 1 : 0 });
   }
 
   function press(api: ResizeApi, id: string, at: number, pointerId: number, button = 0): void {
@@ -271,6 +271,34 @@ describe('createResize — pointercancel abandons the drag', () => {
     expect(h.api.resizing()).toBe(true);
     up();
     expect(h.commits).toHaveLength(1);
+    h.dispose();
+  });
+});
+
+describe('createResize — a release the window never saw', () => {
+  it('a move with no button held abandons the drag: sizes restored, nothing committed', () => {
+    const h = harness({ boxes: { a: 300, b: 300 } });
+    const before = h.sizes();
+    down(h.api, 'a', 0);
+    move(50);
+    // Released over an app-region drag area: the next move reports no buttons.
+    window.dispatchEvent(new PointerEvent('pointermove', { clientX: 80, bubbles: true, buttons: 0 }));
+    expect(h.api.resizing()).toBe(false);
+    expect(h.commits).toHaveLength(0);
+    expect(h.sizes()).toEqual(before);
+    h.dispose();
+  });
+
+  it('a drag that moved swallows the click its release lands on', () => {
+    const h = harness({ boxes: { a: 300, b: 300 } });
+    const clicked = vi.fn();
+    document.body.addEventListener('click', clicked);
+    down(h.api, 'a', 0);
+    move(50);
+    up();
+    document.body.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+    document.body.removeEventListener('click', clicked);
+    expect(clicked).not.toHaveBeenCalled();
     h.dispose();
   });
 });
