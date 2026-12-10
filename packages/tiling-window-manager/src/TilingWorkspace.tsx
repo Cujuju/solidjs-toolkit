@@ -1,4 +1,5 @@
 import { createEffect, createMemo, createSignal, For, on, onCleanup, onMount, Show, untrack, type JSX } from 'solid-js';
+import { cssHeightPx, sizingOffsetPx } from './boxSizing.js';
 import { createCenterDropActions, type CenterDropAction, type CenterDropDefaults } from './centerDropActions.js';
 import { createDockGesture, DEFAULT_TAB_TARGET, type CenterDrop, type DockRelease, type DragPhase } from './createDockGesture.js';
 import { createWorkspaceEdits } from './createWorkspaceEdits.js';
@@ -96,19 +97,32 @@ const MIN_HEIGHT_VAR = '--twm-min-height';
 /** Split-pane tiles that the user resizes, drags to re-dock and adds by pointing at a spot. Controlled by `layout`. */
 export function TilingWorkspace(props: TilingWorkspaceProps) {
   let container: HTMLDivElement | undefined;
-  const [size, setSize] = createSignal<TileSize>({ width: 0, height: 0 });
+  // Both observers below report one resize; an unchanged size must not re-lay out.
+  const [size, setSize] = createSignal<TileSize>({ width: 0, height: 0 }, { equals: (a, b) => a.width === b.width && a.height === b.height });
   const [draft, setDraft] = createSignal<ResizeDraft>(null);
   const [centerDrop, setCenterDrop] = createSignal<CenterDrop | null>(null);
   const pushes = () => props.verticalResize === 'push';
   const pushDraft = () => { const d = draft(); return d && 'heightPx' in d ? d : null; };
   const shareDraft = () => { const d = draft(); return d && 'split' in d ? d : null; };
 
+  /** Emitted heights are padding-box pixels converted by this; see boxSizing.ts. */
+  const [sizingOffset, setSizingOffset] = createSignal(0);
+  const cssHeight = (paddingBoxPx: number) => cssHeightPx(paddingBoxPx, sizingOffset());
+
   onMount(() => {
-    const measure = () => container && setSize({ width: container.clientWidth, height: container.clientHeight });
-    const observer = new ResizeObserver(measure);
-    observer.observe(container!);
+    const measure = () => {
+      if (!container) return;
+      setSize({ width: container.clientWidth, height: container.clientHeight });
+      setSizingOffset(sizingOffsetPx(container));
+    };
+    // Content box: a border-box host's border or padding changed. Border box: a content-box host's padding changed.
+    const observers = (['content-box', 'border-box'] as const).map((box) => {
+      const observer = new ResizeObserver(measure);
+      observer.observe(container!, { box });
+      return observer;
+    });
     measure();
-    onCleanup(() => observer.disconnect());
+    onCleanup(() => observers.forEach((observer) => observer.disconnect()));
   });
 
   const ids = createMemo(() => tileIds(props.layout));
@@ -141,7 +155,7 @@ export function TilingWorkspace(props: TilingWorkspaceProps) {
   const minHeightStyle = (): JSX.CSSProperties => {
     const min = minHeight();
     if (!min) return {};
-    return props.growHeight ? { 'min-height': `${min}px` } : { [MIN_HEIGHT_VAR]: `${min}px` };
+    return props.growHeight ? { 'min-height': cssHeight(min) } : { [MIN_HEIGHT_VAR]: cssHeight(min) };
   };
   const trailing = createTrailingSpace({ container: () => container, heightPx: fixedHeight });
   const endDraft = (next: ResizeDraft) => {
@@ -227,7 +241,7 @@ export function TilingWorkspace(props: TilingWorkspaceProps) {
       style={{
         ...props.style,
         ...minHeightStyle(),
-        ...(pushes() && boxHeight() !== undefined ? { height: `${boxHeight()}px`, flex: 'none' } : {}),
+        ...(pushes() && boxHeight() !== undefined ? { height: cssHeight(boxHeight()!), flex: 'none' } : {}),
       }}
       data-grow={props.growHeight || undefined}
       data-dragging={dockGesture.dragging() !== null || undefined}
