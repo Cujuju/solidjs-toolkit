@@ -5,7 +5,7 @@
 .twm {
   position: relative;
   min-width: 0;
-  /* Push mode sets --twm-min-height inline to the tiles' minimums; host CSS can override min-height. */
+  /* Push mode sets --twm-min-height inline to the tiles' minimums, box-sizing applied; host CSS can override min-height. */
   min-height: var(--twm-min-height);
   overflow: hidden;
 }

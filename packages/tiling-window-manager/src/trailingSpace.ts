@@ -1,4 +1,5 @@
 import { createEffect, createMemo, createSignal, onCleanup } from 'solid-js';
+import { blockEdges } from './boxSizing.js';
 import { scrollerOf } from './scroller.js';
 
 /** Layout rounds to sub-pixels; within this the content already ends where it should. */
@@ -13,7 +14,10 @@ const REDUCED_MOTION = '(prefers-reduced-motion: reduce)';
 export function createTrailingSpace(options: { container: () => HTMLElement | undefined; heightPx: () => number | undefined }) {
   const [trail, setTrail] = createSignal<number | undefined>(undefined);
 
-  /** How far down the workspace the scroller shows, and the most it should show: the layout plus what sits below the box. */
+  /**
+   * How far down the workspace's padding box (the layout's space) the scroller shows, and the most it should show:
+   * the layout plus what sits below that box.
+   */
   const measure = () => {
     const el = options.container();
     const height = options.heightPx();
@@ -21,8 +25,10 @@ export function createTrailingSpace(options: { container: () => HTMLElement | un
     const scroller = scrollerOf(el);
     const { top, bottom } = scroller.bounds();
     const box = el.getBoundingClientRect();
-    const below = scroller.el.scrollHeight - (box.bottom - top + scroller.el.scrollTop);
-    return { scroller, visible: bottom - box.top, end: height + below };
+    const edges = blockEdges(el);
+    const paddingTop = box.top + edges.borderTop;
+    const below = scroller.el.scrollHeight - (box.bottom - edges.borderBottom - top + scroller.el.scrollTop);
+    return { scroller, visible: bottom - paddingTop, end: height + below };
   };
   /** Drops the space the scroller no longer shows; all of it once the content's real end is in view. */
   const trim = () => {
