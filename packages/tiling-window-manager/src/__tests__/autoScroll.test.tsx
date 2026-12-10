@@ -1,5 +1,6 @@
+import { fireEvent, render } from '@solidjs/testing-library';
 import { describe, expect, it, vi } from 'vitest';
-import { scrollSpeed } from '../ResizeHandle.js';
+import { ResizeHandle, scrollSpeed } from '../ResizeHandle.js';
 
 const TOP = 0;
 const BOTTOM = 900;
@@ -22,9 +23,7 @@ describe('scrollSpeed', () => {
 });
 
 describe('ResizeHandle drag', () => {
-  it('measures in workspace pixels, so scrolling mid-drag keeps the divider under a still pointer', async () => {
-    const { fireEvent, render } = await import('@solidjs/testing-library');
-    const { ResizeHandle } = await import('../ResizeHandle.js');
+  it('measures in workspace pixels, so scrolling mid-drag keeps the divider under a still pointer', () => {
     const onDraft = vi.fn();
     const { container } = render(() => (
       <div data-testid="workspace">
