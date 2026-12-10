@@ -26,7 +26,7 @@ const DEFAULT_MIN: TileSize = { width: DEFAULT_MIN_TILE_PX, height: DEFAULT_MIN_
 
 export interface TilingWorkspaceProps {
   layout: TileNode | undefined;
-  /** Push-mode resizes and collapse controls report the resulting `heightPx`. */
+  /** Push-mode resizes and collapse controls report the resulting `heightPx`, in padding-box pixels like `heightPx`. */
   onLayoutChange: (next: TileNode | undefined, heightPx?: number) => void;
   /** Renders one tile's content; called once per tile id. */
   children: (tile: TileContext) => JSX.Element;
@@ -44,11 +44,14 @@ export interface TilingWorkspaceProps {
    */
   verticalResize?: 'share' | 'push';
   /**
-   * Push mode: the workspace's height, as last passed to `onLayoutChange`. Unset, it fills the height its owner gives it.
+   * Push mode: the workspace's padding-box height (excluding borders), as last passed to `onLayoutChange`. Unset, it fills the height its owner gives it.
    * Once set, or while a drag sets it, the workspace sizes itself: inline `height` and `flex: none` beat the owner's layout.
    */
   heightPx?: number;
-  /** Push mode: the shortest the workspace may be, such as the height that fills its scroller. Shrinking at it trades with the bottom tiles. */
+  /**
+   * Push mode: the shortest padding-box height, such as the height that fills its scroller less the workspace's borders.
+   * Shrinking at it trades with the bottom tiles.
+   */
   minHeightPx?: number;
   /** Tab groups: a centre drop also offers Tab; a drop on a tab target (`data-twm-tab-target`, or the `target` selector) joins as a tab. */
   tabs?: boolean | { target?: string };
@@ -115,7 +118,8 @@ export function TilingWorkspace(props: TilingWorkspaceProps) {
       setSize({ width: container.clientWidth, height: container.clientHeight });
       setSizingOffset(sizingOffsetPx(container));
     };
-    // Content box: a border-box host's border or padding changed. Border box: a content-box host's padding changed.
+    // No observer sees the padding box: content box catches most border-box edge changes, border box most content-box ones.
+    // Missed: border and padding changing by equal and opposite amounts.
     const observers = (['content-box', 'border-box'] as const).map((box) => {
       const observer = new ResizeObserver(measure);
       observer.observe(container!, { box });

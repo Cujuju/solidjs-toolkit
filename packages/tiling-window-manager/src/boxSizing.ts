@@ -1,6 +1,6 @@
 /**
- * Tiles lay out in the workspace's padding box (`clientHeight`; tiles are absolute), while CSS `height` and
- * `min-height` size the box that `box-sizing` names. These convert between the two on the block axis.
+ * Tiles lay out in the workspace's padding box (`clientHeight`); CSS `height` and `min-height` size the box
+ * `box-sizing` names. These convert between them vertically.
  */
 
 const px = (value: string) => Number.parseFloat(value) || 0;

@@ -1,12 +1,13 @@
 import { render } from '@solidjs/testing-library';
 import type { JSX } from 'solid-js';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cssHeightPx } from '../boxSizing.js';
 import { TilingWorkspace, type TilingWorkspaceProps } from '../TilingWorkspace.js';
 import type { TileNode } from '../tileTree.js';
 import { GAP, HEIGHT, MIN, mockWorkspaceViewport, t } from './tilingWorkspaceFixture.js';
 
 mockWorkspaceViewport();
+afterEach(() => vi.unstubAllGlobals());
 
 const stack: TileNode = { kind: 'split', dir: 'column', sizes: [1, 1], children: [t('a'), t('b')] };
 /** The tiles' minimum height: two stacked minimums and the gap between them. */
@@ -49,6 +50,25 @@ describe('TilingWorkspace emitted heights size its padding box, whatever its box
 
   it.each(BOXES)('push mode’s set height under %s', (boxSizing, offset) => {
     expect(workspace(boxSizing, { verticalResize: 'push', heightPx: HEIGHT }).style.height).toBe(`${HEIGHT + offset}px`);
+  });
+
+  it('re-measures its edges on a resize, observing both boxes a ResizeObserver can watch', () => {
+    const observed: { box: string | undefined; fire: () => void }[] = [];
+    vi.stubGlobal('ResizeObserver', class {
+      readonly callback: ResizeObserverCallback;
+      constructor(callback: ResizeObserverCallback) { this.callback = callback; }
+      observe(_target: Element, options?: ResizeObserverOptions) {
+        observed.push({ box: options?.box, fire: () => this.callback([], this as unknown as ResizeObserver) });
+      }
+      unobserve() {}
+      disconnect() {}
+    });
+    const el = workspace('border-box', { growHeight: true });
+    expect(observed.map((entry) => entry.box).sort()).toEqual(['border-box', 'content-box']);
+    // A thicker top border shrinks a border-box host's content box.
+    el.style.borderTopWidth = `${2 * BORDER_TOP}px`;
+    observed.find((entry) => entry.box === 'content-box')?.fire();
+    expect(el.style.minHeight).toBe(`${MINIMUM_PX + 2 * BORDER_TOP + BORDER_BOTTOM}px`);
   });
 
   it('never emits a negative height when the padding exceeds the padding box', () => {
