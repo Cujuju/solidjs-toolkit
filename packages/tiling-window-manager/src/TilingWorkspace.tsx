@@ -7,6 +7,7 @@ import { DockMenu } from './DockMenu.js';
 import { DockZoneGuides } from './DockZoneGuides.js';
 import { computeTileLayout, minimumSize, slotRects, type LayoutRect, type TileLayoutOptions, type TileSize } from './layout.js';
 import { PlacementLayer, type Placing } from './PlacementLayer.js';
+import { MIN_HEIGHT_VAR, ownerHeightOf } from './ownerHeight.js';
 import type { PlacementMode } from './plan.js';
 import { PUSH_MIN_TILE_PX } from './push.js';
 import { ResizeLayer, type ResizeDraft } from './ResizeLayer.js';
@@ -95,8 +96,6 @@ export interface TilingWorkspaceProps {
 
 const box = (rect: LayoutRect) => ({ left: `${rect.x}px`, top: `${rect.y}px`, width: `${rect.width}px`, height: `${rect.height}px` });
 const ZERO_RECT: LayoutRect = { x: 0, y: 0, width: 0, height: 0 };
-/** Push mode's minimum height, read by `.twm`'s min-height in styles.css. */
-const MIN_HEIGHT_VAR = '--twm-min-height';
 /** Split-pane tiles that the user resizes, drags to re-dock and adds by pointing at a spot. Controlled by `layout`. */
 export function TilingWorkspace(props: TilingWorkspaceProps) {
   let container: HTMLDivElement | undefined;
@@ -175,7 +174,10 @@ export function TilingWorkspace(props: TilingWorkspaceProps) {
   const layout = createMemo(() => computeTileLayout(pushDraft()?.root ?? props.layout, layoutSize(), { ...baseOptions(), draft: shareDraft() }));
   const targets = createMemo(() => slotRects(layout()));
   const { change, editHeight, editStart, editSize, restructure, planFor, planTab, mergeTab, drop, collapseControls } =
-    createWorkspaceEdits(props, { pushes, layoutSize, minHeightOf, baseOptions });
+    createWorkspaceEdits(props, {
+      pushes, layoutSize, minHeightOf, baseOptions,
+      ownerHeight: () => (container ? ownerHeightOf(container, size().height, minHeight(), !!props.growHeight) : size().height),
+    });
   const centerActions = createCenterDropActions({
     tabs: () => !!props.tabs,
     custom: () => props.centerDropActions,

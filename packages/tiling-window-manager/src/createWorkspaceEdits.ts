@@ -11,6 +11,8 @@ import type { TilingWorkspaceProps } from './TilingWorkspace.js';
 interface EditGeometry {
   pushes: () => boolean;
   layoutSize: () => TileSize;
+  /** The height the owner gives the workspace, which the current tree's minimums may hold the box above. */
+  ownerHeight: () => number;
   minHeightOf: (root: TileNode | undefined) => number;
   baseOptions: () => TileLayoutOptions;
 }
@@ -20,14 +22,20 @@ const PUSH_COLLAPSE_ALONE: CollapsePermission = { allowed: false, reason: 'Push 
 
 export function createWorkspaceEdits(
   props: Pick<TilingWorkspaceProps, 'layout' | 'onLayoutChange' | 'heightPx' | 'minHeightPx' | 'growHeight' | 'collapse'>,
-  { pushes, layoutSize, minHeightOf, baseOptions }: EditGeometry,
+  { pushes, layoutSize, ownerHeight, minHeightOf, baseOptions }: EditGeometry,
 ) {
   const change = (next: TileNode | undefined, heightPx?: number) => {
     if (next !== props.layout || (heightPx !== undefined && heightPx !== props.heightPx)) props.onLayoutChange(next, heightPx);
   };
-  /** A tree's content height: push mode's owner height, else the measured one, never under the tree's minimums. */
-  const contentHeightOf = (root: TileNode | undefined) => Math.max((pushes() ? props.heightPx : undefined) ?? layoutSize().height, minHeightOf(root));
-  const contentHeight = () => contentHeightOf(props.layout);
+  /** Push mode's height as the owner set it; unset, the workspace's height is automatic. */
+  const setHeight = () => (pushes() ? props.heightPx : undefined);
+  /** The current content height: the set height, else the measured one, never under the tree's minimums. */
+  const contentHeight = () => Math.max(setHeight() ?? layoutSize().height, minHeightOf(props.layout));
+  /** The height tree `root` settles to. The owner's height never exceeds the current content height, so only a tree needing less reads it. */
+  const settledHeightOf = (root: TileNode) => {
+    const min = minHeightOf(root);
+    return min >= contentHeight() ? min : Math.max(setHeight() ?? ownerHeight(), min);
+  };
   /**
    * Push mode: the height an edited tree `next` renders at; `startPx` is the content height after the edit's start reopened folds.
    * An automatic height stays automatic unless the edit grows the content. Below the floor it adopts the rendered height.
@@ -48,12 +56,9 @@ export function createWorkspaceEdits(
   /** Moves, removals, tabs, placements and resizes that report no height (equalise, row dividers). */
   const restructure = (next: TileNode | undefined, startPx?: number) => { if (next !== props.layout) change(next, editHeight(next, startPx)); };
 
-  /**
-   * The size an edit from `start` is planned at: the rendered size it will have.
-   * Residual: an automatic height held open by the current tree's minimums can't see the host's height, so an edit lowering them plans at the old one.
-   */
+  /** The size an edit from `start` is planned at: the rendered size it will have. */
   const editSize = (start: { root: TileNode; startPx?: number }): TileSize =>
-    ({ width: layoutSize().width, height: editHeight(start.root, start.startPx) ?? contentHeightOf(start.root) });
+    ({ width: layoutSize().width, height: editHeight(start.root, start.startPx) ?? settledHeightOf(start.root) });
 
   const planFor = (movedId: string, targetId: string, zone: DropZone) => {
     if (!props.layout) return null;
