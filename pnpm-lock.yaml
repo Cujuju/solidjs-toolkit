@@ -513,6 +513,9 @@ importers:
         specifier: '>=1.7.0'
         version: 1.9.17
     devDependencies:
+      '@cujuju/solidjs-hooks':
+        specifier: workspace:^
+        version: link:../hooks
       '@solidjs/testing-library':
         specifier: ^0.8.0
         version: 0.8.10(solid-js@1.9.17)

@@ -6,6 +6,11 @@
 
 *Two pointer-gesture helpers the RAIL PAN owns.*
 
+> **Retired.** `src/gesture.ts` is deleted. The rail pan and the splitter now run on
+> `trackPointerDrag` from `@cujuju/solidjs-hooks`, the one drag lifecycle every toolkit
+> gesture shares (it also ends a drag whose release the window never saw). The record
+> below is kept for history.
+
 HEAD `src/gesture.ts:1` — 172 words. Attached to: `/**`
 
 ```text

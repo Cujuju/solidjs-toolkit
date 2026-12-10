@@ -33,7 +33,7 @@ describe('onOverlayChange', () => {
     const { getByTestId, onOverlayChange } = setup();
     fireEvent.pointerDown(getByTestId('grip-a'), { button: 0, clientX: 100, clientY: 150 });
     expect(onOverlayChange).not.toHaveBeenCalled();
-    fireEvent.pointerMove(window, { clientX: 300, clientY: 290 });
+    fireEvent.pointerMove(window, { buttons: 1, clientX: 300, clientY: 290 });
     expect(onOverlayChange.mock.calls).toEqual([[true]]);
     fireEvent.pointerUp(window, { clientX: 300, clientY: 290 });
     expect(onOverlayChange.mock.calls).toEqual([[true], [false]]);
@@ -53,7 +53,7 @@ describe('onOverlayChange', () => {
   it('stays open while the Swap/Tab menu asks, until a choice closes it', () => {
     const { getByTestId, getByRole, onOverlayChange } = setup({ tabs: true });
     fireEvent.pointerDown(getByTestId('grip-a'), { button: 0, clientX: 100, clientY: 150 });
-    fireEvent.pointerMove(window, { clientX: 310, clientY: 150 });
+    fireEvent.pointerMove(window, { buttons: 1, clientX: 310, clientY: 150 });
     fireEvent.pointerUp(window, { clientX: 310, clientY: 150 });
     expect(onOverlayChange.mock.calls).toEqual([[true]]);
     fireEvent.click(getByRole('menuitem', { name: 'Swap' }));

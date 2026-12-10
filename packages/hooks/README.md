@@ -225,6 +225,31 @@ returns `document` or `window`, or `null` during SSR.
 safeAddEventListener(getGlobalTarget('window'), 'resize', onResize);
 ```
 
+### `trackPointerDrag({ press, onMove, onEnd, engaged?, capture? })`
+
+One press-to-release lifecycle for a pointer drag. Call it from a `pointerdown` (or
+`mousedown`) handler; it reports each held move of that pointer and calls `onEnd` exactly once,
+whichever way the gesture ends: `release` (with the pointerup), `lost-release` (a move with no
+button held: the release landed where the window never saw it, such as an Electron
+`-webkit-app-region: drag` area), `escape`, `contextmenu`, `blur`, `pointercancel`,
+`lost-capture` or `dispose` (`end()`, for unmount or a hand-off).
+
+Call `engage()` when the press becomes a drag (past your threshold). An engaged drag consumes
+Escape, ends on a context menu, and swallows the click its release produces, wherever it lands,
+whatever ended it. A new press disarms that guard first, and keyboard clicks (`detail` 0) pass.
+Before engaging, Escape ends the press but stays free for other handlers. `capture` holds pointer
+capture on an element for the gesture. Moves must report `buttons`; synthetic test events need
+`buttons: 1`.
+
+```ts
+const drag = trackPointerDrag({
+  press: event,
+  onMove: (move) => { if (!drag.engaged() && travel(move) >= THRESHOLD_PX) drag.engage(); },
+  onEnd: ({ reason, engaged, event: release }) => { if (reason === 'release' && engaged) drop(release!); },
+});
+onCleanup(drag.end);
+```
+
 ### `floatingBounds()` / `FLOATING_INSET_VARS`
 
 The viewport rect a floating layer (menu, submenu, popover, tooltip) may occupy: the window

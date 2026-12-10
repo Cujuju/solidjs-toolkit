@@ -51,7 +51,8 @@ describe('grip controls', () => {
   it('the release of a drag does not click the control under it', () => {
     const view = setup(true);
     drag(view.getByTestId('chip-a'), CENTER_B);
-    fireEvent.click(view.getByTestId('chip-a'));
+    // A pointer's click reports its click count; detail 0 is a key-raised click, which always passes.
+    fireEvent.click(view.getByTestId('chip-a'), { detail: 1 });
     expect(view.clicked).not.toHaveBeenCalled();
   });
 });

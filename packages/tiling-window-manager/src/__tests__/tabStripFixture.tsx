@@ -32,6 +32,6 @@ export function setup(
 
 export const drag = (grip: HTMLElement, to: { clientX: number; clientY: number }) => {
   fireEvent.pointerDown(grip, { button: 0, clientX: 100, clientY: 150 });
-  fireEvent.pointerMove(window, to);
+  fireEvent.pointerMove(window, { ...to, buttons: 1 });
   fireEvent.pointerUp(window, to);
 };

@@ -1,3 +1,4 @@
+import { trackPointerDrag, type PointerDrag } from '@cujuju/solidjs-hooks';
 import { onCleanup } from 'solid-js';
 import { scrollerOf } from './scroller.js';
 import { RESIZE_KEY_STEPS, type LayoutRect, type ResizeSnap } from './layout.js';
@@ -45,8 +46,8 @@ export function ResizeHandle(props: {
   autoScroll?: boolean;
   label?: string;
 }) {
-  let cancelDrag: (() => void) | undefined;
-  onCleanup(() => cancelDrag?.());
+  let active: PointerDrag | undefined;
+  onCleanup(() => active?.end());
   const coordinate = (event: PointerEvent) => (props.dir === 'row' ? event.clientX : event.clientY);
   /** The workspace's leading edge on screen; it moves when anything scrolls. */
   const edgeOf = (workspace: Element) => { const r = workspace.getBoundingClientRect(); return props.dir === 'row' ? r.left : r.top; };
@@ -55,15 +56,13 @@ export function ResizeHandle(props: {
     if (event.button !== PRIMARY_BUTTON) return;
     event.preventDefault();
     event.stopPropagation();
-    cancelDrag?.();
+    active?.end();
     const el = event.currentTarget as HTMLElement;
     const origin = coordinate(event);
     // The drag is measured in workspace pixels, so wheel and auto-scroll during it keep the divider under the pointer.
     const workspace = el.parentElement!;
     const originEdge = edgeOf(workspace);
-    const pointerId = event.pointerId;
     props.onBegin(true);
-    el.setPointerCapture?.(pointerId);
     let delta = 0;
     let pointer = origin;
     let snap = snapFor(event);
@@ -94,47 +93,42 @@ export function ResizeHandle(props: {
       frame = requestAnimationFrame(tick);
     };
     const scrolled = () => report();
-    const move = (next: PointerEvent) => {
-      if (next.pointerId !== pointerId) return;
+    const follow = (next: PointerEvent) => {
       pointer = coordinate(next);
       const nextSnap = snapFor(next);
       const resnap = nextSnap.kind !== snap.kind;
       snap = nextSnap;
       report(resnap);
-      if (scroller && !frame) frame = requestAnimationFrame(tick);
     };
     // Pressing or releasing the free-drag key re-snaps in place, without waiting for a move.
     const toggleFree = (key: KeyboardEvent) => {
       if (key.key === FREE_DRAG_KEY && !key.repeat) { snap = snapFor(key); report(true); }
     };
-    const finish = (commit: boolean) => {
-      cancelAnimationFrame(frame);
-      window.removeEventListener('scroll', scrolled, true);
-      window.removeEventListener('keydown', toggleFree);
-      window.removeEventListener('keyup', toggleFree);
-      el.removeEventListener('pointermove', move);
-      el.removeEventListener('pointerup', up);
-      el.removeEventListener('pointercancel', cancel);
-      el.removeEventListener('lostpointercapture', cancel);
-      cancelDrag = undefined;
-      if (el.hasPointerCapture?.(pointerId)) el.releasePointerCapture(pointerId);
-      if (commit) props.onCommit();
-      else props.onCancel();
-    };
-    const up = (next: PointerEvent) => {
-      if (next.pointerId !== pointerId) return;
-      move(next);
-      finish(true);
-    };
-    const cancel = () => finish(false);
-    cancelDrag = cancel;
+    const gesture = trackPointerDrag({
+      press: event,
+      capture: el,
+      onMove: (next) => {
+        // Engaged once it travels, so a plain click or double-click keeps its clicks.
+        if (coordinate(next) !== origin) gesture.engage();
+        follow(next);
+        if (scroller && !frame) frame = requestAnimationFrame(tick);
+      },
+      onEnd: ({ reason, event: release }) => {
+        if (active === gesture) active = undefined;
+        cancelAnimationFrame(frame);
+        window.removeEventListener('scroll', scrolled, true);
+        window.removeEventListener('keydown', toggleFree);
+        window.removeEventListener('keyup', toggleFree);
+        if (release) follow(release);
+        // Only a seen release commits. A lost release, Escape or blur reverts: the user never confirmed where it landed.
+        if (reason === 'release') props.onCommit();
+        else props.onCancel();
+      },
+    });
+    active = gesture;
     window.addEventListener('keydown', toggleFree);
     window.addEventListener('keyup', toggleFree);
     window.addEventListener('scroll', scrolled, true);
-    el.addEventListener('pointermove', move);
-    el.addEventListener('pointerup', up);
-    el.addEventListener('pointercancel', cancel);
-    el.addEventListener('lostpointercapture', cancel);
   }
 
   return (

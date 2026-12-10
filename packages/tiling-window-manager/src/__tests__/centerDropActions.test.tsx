@@ -24,7 +24,7 @@ function setup(actions: (defaults: CenterDropDefaults) => readonly CenterDropAct
   ));
   const hover = (to: { clientX: number; clientY: number }) => {
     fireEvent.pointerDown(view.getByTestId('grip-a'), { button: 0, clientX: 100, clientY: 150 });
-    fireEvent.pointerMove(window, to);
+    fireEvent.pointerMove(window, { ...to, buttons: 1 });
   };
   return { ...view, layout, onOverlayChange, hover };
 }
@@ -111,7 +111,7 @@ describe('centerDropActions', () => {
       </TilingWorkspace>
     ));
     fireEvent.pointerDown(view.getByTestId('grip-a'), { button: 0, clientX: 100, clientY: 150 });
-    fireEvent.pointerMove(window, EDGE_B);
+    fireEvent.pointerMove(window, { ...EDGE_B, buttons: 1 });
     expect(view.container.querySelector('.twm-dock-label[data-zone="center"]')!.textContent).toBe('Swap / Tab');
     fireEvent.pointerUp(window, CENTER_B);
     expect(view.getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Swap', 'Tab']);

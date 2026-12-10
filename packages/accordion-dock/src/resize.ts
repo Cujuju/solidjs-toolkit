@@ -1,5 +1,5 @@
 import { createSignal, onCleanup, type Accessor } from 'solid-js';
-import { createCancelListeners } from './gesture.js';
+import { trackPointerDrag, type PointerDrag, type PointerDragEnd } from '@cujuju/solidjs-hooks';
 
 /**
  * Splitter drag engine. A drag moves the boundary between two adjacent open panels, so the
@@ -103,8 +103,8 @@ export function createResize(host: ResizeHost): ResizeApi {
   const [collapseCandidate, setCollapseCandidate] = createSignal<string | null>(null);
 
   /** Teardown for the drag in flight, held here so the owner's disposal can run it. See DESIGN_NOTES.md § src/resize.ts:266. */
-  let endActiveDrag: (() => void) | null = null;
-  onCleanup(() => endActiveDrag?.());
+  let activeDrag: PointerDrag | null = null;
+  onCleanup(() => activeDrag?.end());
 
   /**
    * Every open panel's current extent, measured. EVERY panel, because ones left on automatic
@@ -149,8 +149,8 @@ export function createResize(host: ResizeHost): ResizeApi {
     Math.max(p.minA - p.startA, Math.min(raw, p.startB - p.minB));
 
   const begin = (id: string, e: PointerEvent): void => {
-    // One drag at a time: a second press would overwrite `endActiveDrag` and orphan the first.
-    if (e.button !== PRIMARY_BUTTON || endActiveDrag !== null) return;
+    // One drag at a time: a second press would orphan the first.
+    if (e.button !== PRIMARY_BUTTON || activeDrag !== null) return;
     const p = pairFor(id);
     if (p === null) return;
 
@@ -158,19 +158,17 @@ export function createResize(host: ResizeHost): ResizeApi {
     // Pointer travel is in visual px; divide by the panel's scale to get layout px.
     const grabbed = host.elementOf(id);
     const scale = grabbed === undefined ? 1 : measureAxis(grabbed, host.axis()).scale;
-    // Only the pressing pointer drives the drag; capture does not stop other touches reaching `window`.
-    const pointerId = e.pointerId;
     const sizesBefore = host.sizes();
 
     host.previewSizes(p.seeded);
     setResizing(true);
 
     const target = e.currentTarget as HTMLElement | null;
-    target?.setPointerCapture?.(e.pointerId);
 
     const onMove = (ev: PointerEvent): void => {
-      if (ev.pointerId !== pointerId) return;
       const now = host.axis() === 'x' ? ev.clientX : ev.clientY;
+      // Engaged once it travels, so a click on the splitter keeps its click.
+      if (now !== startPointer) drag.engage();
       /*
        * Applied from the first pixel — deliberately no activation threshold.
        * See DESIGN_NOTES.md § src/resize.ts:348.
@@ -196,21 +194,18 @@ export function createResize(host: ResizeHost): ResizeApi {
       }
     };
 
-    const detach = (): void => {
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup', onUp);
-      window.removeEventListener('pointercancel', onPointerCancel);
-      cancel.remove();
-      endActiveDrag = null;
+    const onEnd = ({ reason }: PointerDragEnd): void => {
+      const victim = collapseCandidate();
+      activeDrag = null;
       setCollapseCandidate(null);
       setResizing(false);
-    };
-
-    const onUp = (ev: PointerEvent): void => {
-      if (ev.pointerId !== pointerId) return;
-      target?.releasePointerCapture?.(ev.pointerId);
-      const victim = collapseCandidate();
-      detach();
+      // Disposal leaves the owner's state alone.
+      if (reason === 'dispose') return;
+      // Abandoned, not released (Esc, blur, context menu, a lost release): restore and commit nothing.
+      if (reason !== 'release') {
+        host.previewSizes(sizesBefore);
+        return;
+      }
 
       // THE commit: one persisted state and one notification for the whole gesture.
       const settled = { ...host.sizes() };
@@ -223,23 +218,9 @@ export function createResize(host: ResizeHost): ResizeApi {
       host.commitSizes(settled);
     };
 
-    // Abandoned, not released: restore the pre-drag sizes and commit nothing.
-    const abandon = (): void => {
-      target?.releasePointerCapture?.(pointerId);
-      detach();
-      host.previewSizes(sizesBefore);
-    };
-    const onPointerCancel = (ev: PointerEvent): void => {
-      if (ev.pointerId === pointerId) abandon();
-    };
-    // Esc / window blur / contextmenu: no release will arrive.
-    const cancel = createCancelListeners({ onCancel: abandon });
-    cancel.add();
-
-    endActiveDrag = detach;
-    window.addEventListener('pointermove', onMove);
-    window.addEventListener('pointerup', onUp);
-    window.addEventListener('pointercancel', onPointerCancel);
+    // Captured, so the drag survives leaving the splitter; only the pressing pointer drives it.
+    const drag = trackPointerDrag({ press: e, capture: target ?? undefined, onMove, onEnd });
+    activeDrag = drag;
     e.preventDefault();
     e.stopPropagation();
   };

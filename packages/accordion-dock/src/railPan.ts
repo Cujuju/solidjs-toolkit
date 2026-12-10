@@ -1,7 +1,7 @@
 import { createEffect, createSignal, onCleanup, type Accessor } from 'solid-js';
 import type { AccordionGroupApi } from './context.js';
 import { RAIL_CONTROL_SELECTOR } from './railOverflow.js';
-import { blockNextClick, createCancelListeners } from './gesture.js';
+import { trackPointerDrag, type PointerDrag } from '@cujuju/solidjs-hooks';
 
 /**
  * Drag-to-pan for the rail, coexisting with drag-to-reorder. Reorder keeps the unmodified
@@ -95,24 +95,13 @@ export function createRailPan(options: RailPanOptions): RailPan {
 
   // ── The pan gesture ────────────────────────────────────────────────────────
 
-  let cleanupMove: (() => void) | null = null;
-
-  const stop = (): void => {
-    if (cleanupMove !== null) {
-      cleanupMove();
-      cleanupMove = null;
-    }
-    cancel.remove();
-    setPanning(false);
-  };
-
-  // Esc / window blur / contextmenu abort a pan, using the SAME helper the
-  // reorder primitive uses — one cancellation vocabulary for both gestures.
-  const cancel = createCancelListeners({ onCancel: stop });
+  // Esc, blur, a lost release and pointercancel end a pan through the same lifecycle as every other drag.
+  let activePan: PointerDrag | null = null;
+  const stop = (): void => activePan?.end();
 
   const onPointerDownCapture = (e: PointerEvent): void => {
     const rail = options.railEl();
-    if (rail === undefined || !enabled() || cleanupMove !== null) return;
+    if (rail === undefined || !enabled() || activePan !== null) return;
 
     // The selector is IMPORTED, never retyped: spelling these attribute names as literals
         // would produce no error, just `null` for every press and every rail-button drag read as a pan.
@@ -129,50 +118,27 @@ export function createRailPan(options: RailPanOptions): RailPan {
     e.preventDefault();
 
     const startY = e.clientY;
-    // A second touch neither moves nor ends this pan. Mouse buttons share one id, but
-    // a chorded button change fires `pointermove`, not `pointerup`.
-    const pointerId = e.pointerId;
     const startScroll = rail.scrollTop;
-    let activated = false;
 
-    const onMove = (ev: PointerEvent): void => {
-      if (ev.pointerId !== pointerId) return;
-      const delta = ev.clientY - startY;
-      if (!activated) {
-        if (Math.abs(delta) < PAN_ACTIVATE_DISTANCE_PX) return;
-        activated = true;
-        setPanning(true);
-        cancel.add();
-      }
-      // Content follows the finger: dragging down reveals what is above.
-      rail.scrollTop = startScroll - delta;
-    };
-
-    const onUp = (ev: PointerEvent): void => {
-      if (ev.pointerId !== pointerId) return;
-      // Only a pan that actually MOVED eats the click. A press inside the dead zone is still
-            // a click on the button underneath, so space-tapping still toggles its panel.
-      if (activated) blockNextClick();
-      stop();
-    };
-
-    /** Touch scrolling can claim the gesture: the UA fires `pointercancel` and no `pointerup`, which would strand the listeners, the guard and `panning()`. */
-    const onCancelled = (ev: PointerEvent): void => {
-      if (ev.pointerId !== pointerId) return;
-      stop();
-    };
-
-    // At PRESS time: Esc / blur / contextmenu inside the dead zone must also release the in-flight guard.
-    cancel.add();
-
-    document.addEventListener('pointermove', onMove);
-    document.addEventListener('pointerup', onUp);
-    document.addEventListener('pointercancel', onCancelled);
-    cleanupMove = () => {
-      document.removeEventListener('pointermove', onMove);
-      document.removeEventListener('pointerup', onUp);
-      document.removeEventListener('pointercancel', onCancelled);
-    };
+    // Only a pan that MOVED (engaged) eats its click: a press inside the dead zone still clicks the button under it.
+    const pan = trackPointerDrag({
+      press: e,
+      onMove: (ev) => {
+        const delta = ev.clientY - startY;
+        if (!pan.engaged()) {
+          if (Math.abs(delta) < PAN_ACTIVATE_DISTANCE_PX) return;
+          pan.engage();
+          setPanning(true);
+        }
+        // Content follows the finger: dragging down reveals what is above.
+        rail.scrollTop = startScroll - delta;
+      },
+      onEnd: () => {
+        activePan = null;
+        setPanning(false);
+      },
+    });
+    activePan = pan;
   };
 
   const onPointerEnter = (): void => {

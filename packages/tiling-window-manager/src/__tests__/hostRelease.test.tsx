@@ -27,7 +27,7 @@ function setup(initial: TileNode, handled: boolean) {
   ));
   const drag = (to: { clientX: number; clientY: number }, id = 'a') => {
     fireEvent.pointerDown(view.getByTestId(`grip-${id}`), { button: 0, clientX: 100, clientY: 150 });
-    fireEvent.pointerMove(window, to);
+    fireEvent.pointerMove(window, { ...to, buttons: 1 });
     fireEvent.pointerUp(window, to);
   };
   return { ...view, layout, onRelease, onDragMove, onDropOutside, drag };

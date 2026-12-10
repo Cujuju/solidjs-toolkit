@@ -49,7 +49,7 @@ function press(railEl: HTMLElement, y = 0): void {
 }
 
 function move(y: number): void {
-  document.dispatchEvent(new PointerEvent('pointermove', { clientY: y, bubbles: true }));
+  document.dispatchEvent(new PointerEvent('pointermove', { clientY: y, bubbles: true, buttons: 1 }));
 }
 
 function cancel(): void {
@@ -144,13 +144,13 @@ describe('a pan follows only the pointer that started it', () => {
       new PointerEvent('pointerdown', { clientY: 0, bubbles: true, button: 0, pointerId: FIRST_POINTER }),
     );
     document.dispatchEvent(
-      new PointerEvent('pointermove', { clientY: PAST_DEAD_ZONE_PX, bubbles: true, pointerId: FIRST_POINTER }),
+      new PointerEvent('pointermove', { clientY: PAST_DEAD_ZONE_PX, bubbles: true, pointerId: FIRST_POINTER, buttons: 1 }),
     );
     expect(rail.pan.panning()).toBe(true);
     const ownWrites = writes.length;
 
     document.dispatchEvent(
-      new PointerEvent('pointermove', { clientY: PAST_DEAD_ZONE_PX * 10, bubbles: true, pointerId: SECOND_POINTER }),
+      new PointerEvent('pointermove', { clientY: PAST_DEAD_ZONE_PX * 10, bubbles: true, pointerId: SECOND_POINTER, buttons: 1 }),
     );
     expect(writes).toHaveLength(ownWrites);
 
@@ -176,6 +176,22 @@ describe('a press is cancellable before it becomes a pan', () => {
     const START_Y = 100;
     press(rail.railEl, START_Y);
     move(START_Y + 3);
+    expect(rail.pan.panning()).toBe(false);
+
+    rail.dispose();
+  });
+});
+
+describe('a pan ends when the window never sees its release', () => {
+  it('a move with no button held ends the pan', async () => {
+    const rail = mount();
+    await flush();
+
+    press(rail.railEl);
+    move(PAST_DEAD_ZONE_PX);
+    expect(rail.pan.panning()).toBe(true);
+
+    document.dispatchEvent(new PointerEvent('pointermove', { clientY: PAST_DEAD_ZONE_PX * 2, bubbles: true, buttons: 0 }));
     expect(rail.pan.panning()).toBe(false);
 
     rail.dispose();

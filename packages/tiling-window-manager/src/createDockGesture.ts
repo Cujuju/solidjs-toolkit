@@ -1,3 +1,4 @@
+import { trackPointerDrag, type PointerDrag } from '@cujuju/solidjs-hooks';
 import { batch, createEffect, createMemo, createSignal, onCleanup } from 'solid-js';
 import type { LayoutRect } from './layout.js';
 import { tileHitAt, type TileHit } from './plan.js';
@@ -93,8 +94,8 @@ export function createDockGesture(deps: {
     const tab = overTab();
     return new Set(source && target ? MOVE_ZONES.filter((zone) => deps.canDrop(source, target, zone, zone === 'center' && tab)) : []);
   });
-  let teardown: (() => void) | undefined;
-  const cancel = () => teardown?.();
+  let active: PointerDrag | undefined;
+  const cancel = () => active?.end();
   onCleanup(cancel);
 
   function hitTest(movedId: string, event: PointerPosition): DockPreview | null {
@@ -107,79 +108,59 @@ export function createDockGesture(deps: {
     return bar ? { ...hit, zone: 'center', tabRect: bar } : hit;
   }
 
-  /** A drag released back over its grip control must not click it. The gesture's click precedes any new press. */
-  function swallowClickOn(grip: Element) {
-    const stop = () => {
-      window.removeEventListener('click', swallow, true);
-      window.removeEventListener('pointerdown', stop, true);
-    };
-    const swallow = (event: MouseEvent) => {
-      if (event.target instanceof Node && grip.contains(event.target)) { event.preventDefault(); event.stopPropagation(); }
-      stop();
-    };
-    window.addEventListener('click', swallow, true);
-    window.addEventListener('pointerdown', stop, true);
-  }
-
-  function track(movedId: string, startX: number, startY: number, alreadyDragging: boolean, grip?: Element) {
-    cancel();
-    let outside = false;
-    const beginDrag = () => { setDragging(movedId); deps.onDragPhase?.('start'); };
-    if (alreadyDragging) beginDrag();
-    const move = (next: PointerEvent) => {
-      if (!dragging() && Math.hypot(next.clientX - startX, next.clientY - startY) < DOCK_THRESHOLD_PX) return;
-      if (!dragging()) beginDrag();
-      next.preventDefault();
-      if (outside === insideViewport(next)) {
-        outside = !outside;
-        deps.onDragPhase?.(outside ? 'outside' : 'inside');
-      }
-      setPointer({ clientX: next.clientX, clientY: next.clientY });
-      deps.onDragMove?.(movedId, next);
-    };
-    // One batch: a centre drop's menu opens in the same update that ends the drag, so no state in between shows.
-    const release = (next: PointerEvent) => batch(() => {
-      const wasDragging = dragging() !== null;
-      const leftWindow = wasDragging && !insideViewport(next);
-      const hit = wasDragging ? hitTest(movedId, next) : null;
-      const target = hit && deps.canDrop(movedId, hit.targetId, hit.zone, !!hit.tabRect) ? hit : null;
-      if (wasDragging && grip) swallowClickOn(grip);
-      finish();
-      const drop = target && { targetId: target.targetId, zone: target.zone, tab: !!target.tabRect };
-      if (wasDragging && deps.onRelease?.(movedId, drop, next)) return;
+  /** Plans a release's drop before the drag's state clears; the plan runs after `end` is reported. */
+  function planDrop(movedId: string, release: PointerEvent): () => void {
+    const hit = hitTest(movedId, release);
+    const target = hit && deps.canDrop(movedId, hit.targetId, hit.zone, !!hit.tabRect) ? hit : null;
+    const offer = target && { targetId: target.targetId, zone: target.zone, tab: !!target.tabRect };
+    const leftWindow = !insideViewport(release);
+    return () => {
+      if (deps.onRelease?.(movedId, offer, release)) return;
       if (leftWindow && deps.onDropOutside) {
-        deps.onDropOutside(movedId, next);
+        deps.onDropOutside(movedId, release);
         return;
       }
       if (!target) return;
       if (target.tabRect) deps.onTab?.(movedId, target.targetId);
-      else if (target.zone === 'center' && deps.onCenterDrop) deps.onCenterDrop({ movedId, targetId: target.targetId, x: next.clientX, y: next.clientY });
+      else if (target.zone === 'center' && deps.onCenterDrop) deps.onCenterDrop({ movedId, targetId: target.targetId, x: release.clientX, y: release.clientY });
       else deps.onDrop(movedId, target.targetId, target.zone);
+    };
+  }
+
+  function track(movedId: string, press: MouseEvent, alreadyDragging: boolean) {
+    cancel();
+    let outside = false;
+    const beginDrag = () => { setDragging(movedId); deps.onDragPhase?.('start'); };
+    const gesture = trackPointerDrag({
+      press,
+      engaged: alreadyDragging,
+      onMove: (next) => {
+        if (!gesture.engaged()) {
+          if (Math.hypot(next.clientX - press.clientX, next.clientY - press.clientY) < DOCK_THRESHOLD_PX) return;
+          gesture.engage();
+          beginDrag();
+        }
+        next.preventDefault();
+        if (outside === insideViewport(next)) {
+          outside = !outside;
+          deps.onDragPhase?.(outside ? 'outside' : 'inside');
+        }
+        setPointer({ clientX: next.clientX, clientY: next.clientY });
+        deps.onDragMove?.(movedId, next);
+      },
+      // One batch: a centre drop's menu opens in the same update that ends the drag, so no state in between shows.
+      onEnd: ({ engaged, event }) => batch(() => {
+        if (active === gesture) active = undefined;
+        const drop = engaged && event ? planDrop(movedId, event) : undefined;
+        setPreview(null);
+        setPointer(null);
+        if (dragging()) deps.onDragPhase?.('end');
+        setDragging(null);
+        drop?.();
+      }),
     });
-    const keydown = (next: KeyboardEvent) => {
-      if (next.key !== 'Escape') return;
-      next.preventDefault();
-      next.stopImmediatePropagation();
-      finish();
-    };
-    const finish = () => {
-      window.removeEventListener('pointermove', move);
-      window.removeEventListener('pointerup', release);
-      window.removeEventListener('pointercancel', finish);
-      window.removeEventListener('keydown', keydown, true);
-      window.removeEventListener('blur', finish);
-      setPreview(null);
-      setPointer(null);
-      if (dragging()) deps.onDragPhase?.('end');
-      setDragging(null);
-      teardown = undefined;
-    };
-    window.addEventListener('pointermove', move);
-    window.addEventListener('pointerup', release);
-    window.addEventListener('pointercancel', finish);
-    window.addEventListener('keydown', keydown, true);
-    window.addEventListener('blur', finish);
-    teardown = finish;
+    active = gesture;
+    if (alreadyDragging) beginDrag();
   }
 
   /** A press on a grip (`pointerdown` or `mousedown`): it becomes a drag once the pointer travels past the threshold. */
@@ -188,12 +169,12 @@ export function createDockGesture(deps: {
     if (event.button !== PRIMARY_BUTTON || (control && !control.hasAttribute(GRIP_ATTR))) return;
     // A lone tile has nowhere to dock here, but may still leave the window or go to the host.
     if (deps.targets().size < 2 && deps.exclude(movedId) === movedId && !deps.onDropOutside && !deps.onRelease) return;
-    track(movedId, event.clientX, event.clientY, false, control ?? undefined);
+    track(movedId, event, false);
   }
 
   /** Continues a drag that began elsewhere (a tab pulled off its strip) from `event`. */
   function begin(movedId: string, event: MouseEvent) {
-    track(movedId, event.clientX, event.clientY, true);
+    track(movedId, event, true);
     setPointer({ clientX: event.clientX, clientY: event.clientY });
   }
 
