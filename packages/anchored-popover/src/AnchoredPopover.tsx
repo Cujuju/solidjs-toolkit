@@ -147,14 +147,24 @@ export default function AnchoredPopover(props: AnchoredPopoverProps): JSX.Elemen
     return isOpen;
   }, false);
 
-  // Outside-click dismiss on document pointerdown. Excludes the panel,
-  // the anchor, the horizontalAnchor, and anything the consumer's
-  // `shouldSuppressDismiss` predicate accepts.
+  // Escape dismiss, like the UA's auto popovers. Only the topmost open surface in the app
+  // dismisses, and it consumes the key — pill pickers and chip flyouts share the same stack.
+  const escapeOwner = createEscapeOwner({
+    open: () => props.open(),
+    onDismiss: () => props.onDismiss(),
+    // Inner handlers keep their own Escape: one raised inside the panel or an anchor reaches them first.
+    owns: () => [panelEl(), props.anchor(), props.horizontalAnchor?.()],
+  });
+
+  // Outside-click dismiss on document pointerdown. Excludes the panel, the anchor, the
+  // horizontalAnchor, surfaces stacked above this one (a picker it opened), and anything the
+  // consumer's `shouldSuppressDismiss` predicate accepts.
   const onPointerDown = (e: Event): void => {
     if (!props.open()) return;
     const target = e.target as Node | null;
     if (!target) return;
     if (panelEl()?.contains(target)) return;
+    if (escapeOwner.ownsAbove(target)) return;
     const targetEl =
       target.nodeType === Node.ELEMENT_NODE
         ? (target as Element)
@@ -167,15 +177,6 @@ export default function AnchoredPopover(props: AnchoredPopoverProps): JSX.Elemen
     props.onDismiss();
   };
   safeAddEventListener(getGlobalTarget('document'), 'pointerdown', onPointerDown);
-
-  // Escape dismiss, like the UA's auto popovers. Only the topmost open surface in the app
-  // dismisses, and it consumes the key — pill pickers and chip flyouts share the same stack.
-  createEscapeOwner({
-    open: () => props.open(),
-    onDismiss: () => props.onDismiss(),
-    // Inner handlers keep their own Escape: one raised inside the panel or an anchor reaches them first.
-    owns: () => [panelEl(), props.anchor(), props.horizontalAnchor?.()],
-  });
 
   // Reposition on resize. Closing would also be reasonable; consumer
   // can achieve that by calling onDismiss themselves.

@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { createSignal } from 'solid-js';
 import { render } from 'solid-js/web';
+import { createEscapeOwner } from '@cujuju/solidjs-hooks';
 import AnchoredPopover from '../AnchoredPopover.js';
 import { makeAnchor, setupPopoverTest } from './AnchoredPopover.fixtures.js';
 
@@ -9,6 +10,34 @@ let dispose: (() => void) | null = null;
 setupPopoverTest(() => { dispose?.(); dispose = null; });
 
 describe('AnchoredPopover', () => {
+
+  it('does NOT fire onDismiss on a press inside a surface opened above it (a portalled picker)', () => {
+    const onDismiss = vi.fn();
+    const anchor = makeAnchor();
+    const picker = document.createElement('div');
+    document.body.appendChild(picker);
+    const [pickerOpen, setPickerOpen] = createSignal(false);
+    dispose = render(
+      () => {
+        // Opened after the popover, as a picker opened from inside it would be.
+        createEscapeOwner({ open: pickerOpen, onDismiss: () => {}, owns: () => [picker] });
+        return (
+          <AnchoredPopover open={() => true} anchor={() => anchor} onDismiss={onDismiss}>
+            <div>content</div>
+          </AnchoredPopover>
+        );
+      },
+      document.body,
+    );
+    setPickerOpen(true);
+
+    picker.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    expect(onDismiss).not.toHaveBeenCalled();
+
+    setPickerOpen(false);
+    picker.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    expect(onDismiss, 'once the picker closes, the same node is outside').toHaveBeenCalledTimes(1);
+  });
 
   it('fires onDismiss on outside pointerdown when open', () => {
     const onDismiss = vi.fn();

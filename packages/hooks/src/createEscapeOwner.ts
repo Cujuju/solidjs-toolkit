@@ -221,6 +221,11 @@ export interface CreateEscapeOwnerOptions {
 export interface CreateEscapeOwnerReturn {
   /** No non-transparent open surface is above this one — gate other document-level keys on it. */
   isTop: () => boolean;
+  /**
+   * A surface opened above this one owns `target`, e.g. a portalled picker opened from inside it.
+   * Outside-press dismissal must skip such presses: they are inside a nested layer.
+   */
+  ownsAbove: (target: Node | null) => boolean;
 }
 
 /**
@@ -244,7 +249,14 @@ export function createEscapeOwner(options: CreateEscapeOwnerOptions): CreateEsca
   });
   onCleanup(() => release(entry));
 
-  return { isTop: () => isTopOwner(entry) };
+  return { isTop: () => isTopOwner(entry), ownsAbove: (target) => ownedAbove(entry, target) };
+}
+
+/** An open entry stacked above `entry` owns `target`. */
+function ownedAbove(entry: EscapeOwnerEntry, target: Node | null): boolean {
+  const at = registry.stack.lastIndexOf(entry);
+  if (at < 0) return false;
+  return registry.stack.slice(at + 1).some((above) => ownedRootOf(above, target) !== null);
 }
 
 /** No opaque entry sits above `entry`. An entry without the field (older copy) is opaque. */
