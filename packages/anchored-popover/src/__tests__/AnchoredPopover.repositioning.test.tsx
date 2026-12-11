@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { createSignal } from 'solid-js';
 import { render } from 'solid-js/web';
-import AnchoredPopover from '../AnchoredPopover.js';
+import AnchoredPopover, { useAnchoredPopoverShown } from '../AnchoredPopover.js';
 import { findPopoverElement, makeAnchor, nextFrame, setupPopoverTest } from './AnchoredPopover.fixtures.js';
 
 let dispose: (() => void) | null = null;
@@ -100,22 +100,23 @@ describe('anchor clipped out of view', () => {
     vi.unstubAllGlobals();
   });
 
-  /** Stubs IntersectionObserver; returns a setter that reports the anchor in or out of view. */
-  function stubIntersection(): { report: (visible: boolean) => void; observed: () => number } {
-    let callback: ((entries: IntersectionObserverEntry[]) => void) | undefined;
+  type Report = (visible: boolean, target?: Element) => void;
+  /** Stubs IntersectionObserver; `report` puts `target` (default: last observed) in or out of view. */
+  function stubIntersection(): { report: Report; observed: () => number } {
+    const callbacks = new Map<Element, (entries: IntersectionObserverEntry[]) => void>();
+    let last: Element | undefined;
     let observed = 0;
     vi.stubGlobal(
       'IntersectionObserver',
       class {
-        constructor(cb: (entries: IntersectionObserverEntry[]) => void) {
-          callback = cb;
-        }
-        observe(): void { observed += 1; }
+        constructor(private cb: (entries: IntersectionObserverEntry[]) => void) {}
+        observe(el: Element): void { observed += 1; callbacks.set(el, this.cb); last = el; }
         disconnect(): void { observed -= 1; }
       },
     );
     return {
-      report: (visible) => callback?.([{ isIntersecting: visible } as IntersectionObserverEntry]),
+      report: (visible, target = last) =>
+        callbacks.get(target!)?.([{ isIntersecting: visible } as IntersectionObserverEntry]),
       observed: () => observed,
     };
   }
@@ -136,10 +137,38 @@ describe('anchor clipped out of view', () => {
     expect(shell.style.visibility).toBe('');
     io.report(false);
     expect(shell.style.visibility).toBe('hidden');
-    expect(shell.hasAttribute('data-anchor-hidden')).toBe(true);
     io.report(true);
     expect(shell.style.visibility).toBe('');
-    expect(shell.hasAttribute('data-anchor-hidden')).toBe(false);
+  });
+
+  it('hides a popover opened inside it, and tells its content', async () => {
+    const io = stubIntersection();
+    const outerAnchor = makeAnchor();
+    const innerAnchor = makeAnchor();
+    let contentShown: (() => boolean) | undefined;
+    function Probe() {
+      contentShown = useAnchoredPopoverShown();
+      return null;
+    }
+    dispose = render(
+      () => (
+        <AnchoredPopover open={() => true} anchor={() => outerAnchor} onDismiss={() => {}}>
+          <AnchoredPopover open={() => true} anchor={() => innerAnchor} onDismiss={() => {}}>
+            <Probe />
+          </AnchoredPopover>
+        </AnchoredPopover>
+      ),
+      document.body,
+    );
+    await nextFrame();
+    const inner = [...document.querySelectorAll<HTMLElement>('[popover]')].at(-1)!;
+    expect(contentShown?.()).toBe(true);
+    io.report(false, outerAnchor);
+    expect(inner.style.visibility).toBe('hidden');
+    expect(contentShown?.()).toBe(false);
+    io.report(true, outerAnchor);
+    expect(inner.style.visibility).toBe('');
+    expect(contentShown?.()).toBe(true);
   });
 
   it('observes the anchor only while open, and reopens visible', async () => {

@@ -10,8 +10,10 @@ import {
   safeAddEventListener,
 } from '@cujuju/solidjs-hooks';
 import {
+  createContext,
   createEffect,
   createSignal,
+  useContext,
   type JSX,
 } from 'solid-js';
 import { Portal } from 'solid-js/web';
@@ -28,6 +30,14 @@ const DEFAULT_POPOVER_VIEWPORT_MARGIN_PX = 8;
 /** The separator set `DOMTokenList` rejects inside a single token. */
 const ASCII_WHITESPACE = /[\t\n\f\r ]+/;
 
+/** The nearest enclosing popover's visibility; true outside any. */
+const ShownContext = createContext<() => boolean>(() => true);
+
+/** False while the enclosing popover hides for a clipped anchor, its own or an outer popover's. */
+export function useAnchoredPopoverShown(): () => boolean {
+  return useContext(ShownContext);
+}
+
 /* Dismiss order lives in `createEscapeOwner`'s shared stack, not a module-scope array here:
  * this component is inlined into several dists, and a per-module stack gave each one its own. */
 
@@ -40,6 +50,9 @@ export default function AnchoredPopover(props: AnchoredPopoverProps): JSX.Elemen
   const [pos, setPos] = createSignal<{ top: number; left: number } | null>(null);
   /** False while every pixel of the anchor is clipped away (scrolled out of its pane, hidden). */
   const [anchorShown, setAnchorShown] = createSignal(true);
+  // A popover opened from inside another hides with it: its anchor is still geometrically in view.
+  const parentShown = useContext(ShownContext);
+  const shown = (): boolean => anchorShown() && parentShown();
   const afterPaint = createAfterPaint();
   /** Set on an open transition, consumed by the frame that fires re-promote + onShown. */
   let showPending = false;
@@ -242,7 +255,6 @@ export default function AnchoredPopover(props: AnchoredPopoverProps): JSX.Elemen
       {/* Two elements: the unstyleable SHELL carries `popover` and fixed coordinates, so
        *  UA closed-state `display: none` always wins; the CONTENT carries `props.class`. */}
       <div
-        data-anchor-hidden={anchorShown() ? undefined : ''}
         ref={(el) => {
           setPanelEl(el);
           // Via ref: Solid's JSX types lack the `popover` attribute, and object spread doesn't
@@ -258,7 +270,7 @@ export default function AnchoredPopover(props: AnchoredPopoverProps): JSX.Elemen
                 position: 'fixed',
                 top: `${pos()!.top}px`,
                 left: `${pos()!.left}px`,
-                visibility: anchorShown() ? undefined : 'hidden',
+                visibility: shown() ? undefined : 'hidden',
                 right: 'auto',
                 bottom: 'auto',
                 margin: '0',
@@ -289,7 +301,7 @@ export default function AnchoredPopover(props: AnchoredPopoverProps): JSX.Elemen
           aria-label={props['aria-label']}
           id={props.id}
         >
-          {props.children}
+          <ShownContext.Provider value={shown}>{props.children}</ShownContext.Provider>
         </div>
       </div>
     </Portal>

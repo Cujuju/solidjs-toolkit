@@ -107,6 +107,16 @@ opened from the panel needs no `shouldSuppressDismiss` once it is on the stack.
 The panel follows its anchor through any ancestor scroller in the same frame.
 While every pixel of the anchor is clipped away (scrolled out of its pane), the
 panel stays open but hidden, and it shows again when the anchor returns.
+A popover opened inside another hides with it.
+
+Content that portals its own surface (a colour picker) can follow the same rule
+with `useAnchoredPopoverShown()`, which returns an accessor that is false while
+the enclosing popover is hidden:
+
+```tsx
+const shown = useAnchoredPopoverShown();
+createEffect(() => { if (pickerOpen() && !shown()) closePicker(); });
+```
 
 ## License
 
