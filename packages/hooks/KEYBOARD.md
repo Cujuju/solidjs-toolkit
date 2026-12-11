@@ -63,6 +63,10 @@ top: the key is still consumed, `isTop()` stays true, and the next Escape asks a
 a consumer that refuses forever makes Escape a no-op for every layer below it — that is the
 consumer's bug, not the stack's.
 
+`ownsAbove(target)` is true when an open entry stacked above this one owns `target`. Outside-press
+dismissal uses it: a press in a surface opened from this one (a portalled picker on the stack) is
+inside a nested layer, not outside.
+
 `isEscapeDismissing()` is true while a dismissal is running, including any refocus it causes
 synchronously. The window is **synchronous only**: a refocus deferred to a microtask or frame
 falls outside it. Focus-out logic must ignore focus moves seen inside it — Escape dismisses ONE
