@@ -90,3 +90,37 @@
   padding-top: 0;
   border-top: none;
 }
+
+/* Structural rules retain precedence over host layout utilities. */
+.cuj-kv-description {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  padding: 0 !important;
+  margin: -1px !important;
+  overflow: hidden !important;
+  clip: rect(0, 0, 0, 0) !important;
+  white-space: nowrap !important;
+  border: 0 !important;
+}
+
+.cuj-kv-text {
+  position: relative !important;
+  display: inline !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+
+.cuj-kv-control {
+  display: inline-flex !important;
+  align-items: center !important;
+}
+
+.cuj-kv-block {
+  display: block !important;
+  width: 100% !important;
+}
+
+.cuj-kv-contents {
+  display: contents !important;
+}
