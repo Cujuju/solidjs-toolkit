@@ -90,7 +90,78 @@ describe('AnchoredPopover — repositioning while open', () => {
     expect(findPopoverElement().style.top).toBe('134px');
     anchorTop = 200;
     scroller.dispatchEvent(new Event('scroll')); // non-bubbling: only a capture listener sees it
-    await frame();
+    // Same task, no frame wait: a deferred move paints a frame behind the anchor.
     expect(findPopoverElement().style.top).toBe('234px');
+  });
+});
+
+describe('anchor clipped out of view', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  /** Stubs IntersectionObserver; returns a setter that reports the anchor in or out of view. */
+  function stubIntersection(): { report: (visible: boolean) => void; observed: () => number } {
+    let callback: ((entries: IntersectionObserverEntry[]) => void) | undefined;
+    let observed = 0;
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        constructor(cb: (entries: IntersectionObserverEntry[]) => void) {
+          callback = cb;
+        }
+        observe(): void { observed += 1; }
+        disconnect(): void { observed -= 1; }
+      },
+    );
+    return {
+      report: (visible) => callback?.([{ isIntersecting: visible } as IntersectionObserverEntry]),
+      observed: () => observed,
+    };
+  }
+
+  it('hides while the anchor is clipped away and shows again when it returns', async () => {
+    const io = stubIntersection();
+    const anchor = makeAnchor();
+    dispose = render(
+      () => (
+        <AnchoredPopover open={() => true} anchor={() => anchor} onDismiss={() => {}}>
+          <div>content</div>
+        </AnchoredPopover>
+      ),
+      document.body,
+    );
+    await nextFrame();
+    const shell = findPopoverElement();
+    expect(shell.style.visibility).toBe('');
+    io.report(false);
+    expect(shell.style.visibility).toBe('hidden');
+    expect(shell.hasAttribute('data-anchor-hidden')).toBe(true);
+    io.report(true);
+    expect(shell.style.visibility).toBe('');
+    expect(shell.hasAttribute('data-anchor-hidden')).toBe(false);
+  });
+
+  it('observes the anchor only while open, and reopens visible', async () => {
+    const io = stubIntersection();
+    const anchor = makeAnchor();
+    const [open, setOpen] = createSignal(true);
+    dispose = render(
+      () => (
+        <AnchoredPopover open={open} anchor={() => anchor} onDismiss={() => {}}>
+          <div>content</div>
+        </AnchoredPopover>
+      ),
+      document.body,
+    );
+    await nextFrame();
+    expect(io.observed()).toBe(1);
+    io.report(false);
+    setOpen(false);
+    expect(io.observed()).toBe(0);
+    setOpen(true);
+    await nextFrame();
+    expect(io.observed()).toBe(1);
+    expect(findPopoverElement().style.visibility).toBe('');
   });
 });

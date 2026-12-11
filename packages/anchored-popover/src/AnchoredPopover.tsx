@@ -3,6 +3,7 @@ export type { AnchoredPlacement, AnchoredPopoverProps } from './types.js';
 import {
   createAfterPaint,
   createEscapeOwner,
+  createIntersectionObserver,
   createResizeObserver,
   floatingBounds,
   getGlobalTarget,
@@ -37,6 +38,8 @@ const ASCII_WHITESPACE = /[\t\n\f\r ]+/;
 export default function AnchoredPopover(props: AnchoredPopoverProps): JSX.Element {
   const [panelEl, setPanelEl] = createSignal<HTMLDivElement | undefined>(undefined);
   const [pos, setPos] = createSignal<{ top: number; left: number } | null>(null);
+  /** False while every pixel of the anchor is clipped away (scrolled out of its pane, hidden). */
+  const [anchorShown, setAnchorShown] = createSignal(true);
   const afterPaint = createAfterPaint();
   /** Set on an open transition, consumed by the frame that fires re-promote + onShown. */
   let showPending = false;
@@ -181,12 +184,11 @@ export default function AnchoredPopover(props: AnchoredPopoverProps): JSX.Elemen
   };
   safeAddEventListener(getGlobalTarget('window'), 'resize', onResize);
   // An ancestor scroller moves the anchor but not this fixed panel. Capture: `scroll` doesn't
-  // bubble. The panel's own scrolling moves nothing, so it is skipped.
-  const afterScroll = createAfterPaint();
+  // bubble. Synchronous: `scroll` fires before this frame's paint; a deferred move paints a frame late.
   const onScroll = (e: Event): void => {
     if (!props.open()) return;
     if (e.target instanceof Node && panelEl()?.contains(e.target)) return;
-    afterScroll(onResize);
+    computeAndClamp();
   };
   safeAddEventListener(getGlobalTarget('window'), 'scroll', onScroll, {
     capture: true,
@@ -194,6 +196,15 @@ export default function AnchoredPopover(props: AnchoredPopoverProps): JSX.Elemen
   });
   // Content-driven size changes (rows added, late data) invalidate the clamp too.
   createResizeObserver(panelEl, onResize);
+  // A clipped-away anchor hides the panel (still open), else the clamp pins it over unrelated UI.
+  // The observer measures against every clipping ancestor, so a scrolled pane counts.
+  createIntersectionObserver(
+    () => (props.open() ? props.anchor() ?? undefined : undefined),
+    (entry) => setAnchorShown(entry.isIntersecting),
+  );
+  createEffect(() => {
+    if (!props.open()) setAnchorShown(true);
+  });
 
   // Reactive shellClass application. Tracks the prop so a consumer
   // that swaps shellClass gets the old class removed and the new one
@@ -230,6 +241,7 @@ export default function AnchoredPopover(props: AnchoredPopoverProps): JSX.Elemen
       {/* Two elements: the unstyleable SHELL carries `popover` and fixed coordinates, so
        *  UA closed-state `display: none` always wins; the CONTENT carries `props.class`. */}
       <div
+        data-anchor-hidden={anchorShown() ? undefined : ''}
         ref={(el) => {
           setPanelEl(el);
           // Via ref: Solid's JSX types lack the `popover` attribute, and object spread doesn't
@@ -245,6 +257,7 @@ export default function AnchoredPopover(props: AnchoredPopoverProps): JSX.Elemen
                 position: 'fixed',
                 top: `${pos()!.top}px`,
                 left: `${pos()!.left}px`,
+                visibility: anchorShown() ? undefined : 'hidden',
                 right: 'auto',
                 bottom: 'auto',
                 margin: '0',
