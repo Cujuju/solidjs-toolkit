@@ -2,6 +2,8 @@
    surface comes from `GlassMenu`. Host tokens are read directly (see README); `--z-flyout`
    carries an inline fallback. */
 
+@import './active-chips.css';
+
 /* ── Trigger button (secondary-button sized) ───────────────────── */
 
 .cujuju-cf-trigger {
@@ -118,7 +120,8 @@
 
 /* Search input renders inside the panel body when the caller wires
    `onSearchInput`. */
-.cujuju-cf-search {
+.cujuju-cf-search,
+.cujuju-cf-find {
   width: 100%;
   box-sizing: border-box;
   padding: 6px 10px;
@@ -134,7 +137,8 @@
     box-shadow var(--transition-speed, 120ms);
 }
 
-.cujuju-cf-search:focus {
+.cujuju-cf-search:focus,
+.cujuju-cf-find:focus {
   border-color: var(--color-primary, #6366f1);
   box-shadow: 0 0 0 2px var(--color-primary-alpha-10, rgba(99, 102, 241, 0.14));
 }

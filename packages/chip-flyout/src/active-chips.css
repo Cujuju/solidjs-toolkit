@@ -1,0 +1,74 @@
+/* The catalog scrolls independently. Keep a usable row even when a tall slot forces the outer body to scroll. */
+.cujuju-cf-panel--active .cujuju-cf-body {
+  min-height: 0;
+}
+
+.cujuju-cf-panel--active .cujuju-cf-body > :not(.cujuju-cf-tabpanel) {
+  flex-shrink: 0;
+}
+
+.cujuju-cf-panel--active .cujuju-cf-tabpanel {
+  min-height: 2.5em;
+  overflow: auto;
+  scrollbar-gutter: stable;
+}
+
+.cujuju-cf-panel--active .cujuju-cf-tabpanel > * {
+  flex-shrink: 0;
+}
+
+/* A fallback font for ✓ or ✗ can increase a row's natural line height during a cycle. */
+.cujuju-cf-panel--active .ctc-chip {
+  line-height: 1.3;
+}
+
+/* Keep long selections out of the flyout's intrinsic width calculation. */
+.cujuju-cf-active {
+  contain: inline-size;
+  font-size: var(--font-size-sm, 13px);
+  margin-bottom: var(--spacing-xs, 4px);
+}
+
+.cujuju-cf-active-heading {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-xs, 4px);
+  margin-bottom: var(--spacing-sm, 8px);
+}
+
+.cujuju-cf-active-heading strong {
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--color-text, #e2e8f0);
+}
+
+.cujuju-cf-active-heading .cujuju-cf-find {
+  min-width: 0;
+  max-width: 40%;
+  margin-inline-start: auto;
+  font-size: var(--font-size-xs, 11px);
+}
+
+/* Reserve two chip rows even when empty. Short viewports give one row to Active. */
+.cujuju-cf-active-list {
+  height: clamp(2.5em, 12vh, 5em);
+  align-content: flex-start;
+  overflow: auto;
+  overflow-anchor: none;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+}
+
+.cujuju-cf-active-list .ctc-chip {
+  max-width: 100%;
+}
+
+.cujuju-cf-active-list .ctc-chip-label {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.cujuju-cf-active-list .ctc-chip-prefix {
+  flex-shrink: 0;
+}
