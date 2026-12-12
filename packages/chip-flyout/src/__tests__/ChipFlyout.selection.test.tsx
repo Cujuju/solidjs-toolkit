@@ -102,6 +102,18 @@ describe('ChipFlyout — tri-state mode', () => {
 });
 
 describe('ChipFlyout — grouping & typeahead', () => {
+  it('preserves group-specific labels for a shared value in the default layout', () => {
+    const options = [
+      { value: 'a', label: 'Alpha', group: 'Greek' },
+      { value: 'a', label: 'A', group: 'Latin' },
+    ];
+    const { container } = render(() => (
+      <ChipFlyout mode="multi" label="Letters" options={options} value={[]} onChange={() => {}} />
+    ));
+    fireEvent.click(trigger(container));
+    expect(chips().map(chip => chip.textContent)).toEqual(['Alpha', 'A']);
+  });
+
   it('renders a group header when options carry a group', () => {
     const { container } = render(() => (
       <ChipFlyout

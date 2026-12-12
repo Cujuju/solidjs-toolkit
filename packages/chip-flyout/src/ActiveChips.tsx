@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, For, onCleanup, Show, type JSX } from 'solid-js';
+import { children, createEffect, createMemo, createSignal, For, onCleanup, Show, type JSX } from 'solid-js';
 import { isServer } from 'solid-js/web';
 import type { createChipOptions } from './createChipOptions.js';
 
@@ -57,16 +57,22 @@ export function ActiveChips(props: { options: Options; multi: boolean }): JSX.El
   }
 
   function activeChip(value: string): JSX.Element {
-    const chip = props.options.renderChip(value, true);
-    if (isServer || !(chip instanceof HTMLButtonElement)) return chip;
-    chip.onfocus = () => setFocused(value);
-    createEffect(() => { chip.tabIndex = tabStop() === value ? 0 : -1; });
+    // Solid Refresh can wrap a component's button in an accessor.
+    const resolved = children(() => props.options.renderChip(value));
+    createEffect(() => {
+      const chip = resolved();
+      if (!(chip instanceof HTMLButtonElement)) return;
+      chip.onfocus = () => setFocused(value);
+      chip.tabIndex = tabStop() === value ? 0 : -1;
+    });
     onCleanup(() => {
-      if (!list?.isConnected || !chip.matches(':focus')) return;
+      if (isServer || !list?.isConnected) return;
+      const chip = resolved();
+      if (!(chip instanceof HTMLButtonElement) || !chip.matches(':focus')) return;
       const neighbor = chip.nextElementSibling ?? chip.previousElementSibling;
       (neighbor instanceof HTMLElement ? neighbor : list).focus();
     });
-    return chip;
+    return <>{resolved()}</>;
   }
 
   return (

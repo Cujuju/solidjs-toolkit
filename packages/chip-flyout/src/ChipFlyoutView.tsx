@@ -23,6 +23,7 @@ interface ChipFlyoutViewState extends ReturnType<typeof createChipOptions> {
 }
 
 export function renderChipFlyout(props: ChipFlyoutProps, state: ChipFlyoutViewState): JSX.Element {
+  const hasSelection = () => state.selection().size > 0;
   return (
     <>
       <button
@@ -75,10 +76,11 @@ export function renderChipFlyout(props: ChipFlyoutProps, state: ChipFlyoutViewSt
             aria-label={`${props.panelTitle ?? props.label} filter`}
             title={props.panelTitle ?? props.label}
             headerAction={
-              <Show when={state.counts().included > 0 || state.counts().excluded > 0}>
+              <Show when={props.showActive || hasSelection()}>
                 <button
                   type="button"
                   class="cujuju-cf-clear"
+                  disabled={!hasSelection()}
                   onClick={() => {
                     // Clear disappears with the last selection.
                     if (props.showActive) state.panelEl?.focus({ preventScroll: true });
@@ -148,18 +150,21 @@ export function renderChipFlyout(props: ChipFlyoutProps, state: ChipFlyoutViewSt
                 }
               >
                 <For each={[...state.groups().keys()]}>
-                  {group => (
-                    <>
+                  {group => {
+                    const options = () => state.groups().get(group);
+                    return <>
                       <Show when={group}>
                         <div class="cujuju-cf-group-header">
                           {group.charAt(0).toUpperCase() + group.slice(1)}
                         </div>
                       </Show>
                       <div class="cujuju-cf-chips">
-                        <For each={state.groups().get(group)}>{value => state.renderChip(value)}</For>
+                        <For each={options()?.map(option => option.value)}>
+                          {(value, index) => state.renderChip(value, () => options()?.[index()])}
+                        </For>
                       </div>
-                    </>
-                  )}
+                    </>;
+                  }}
                 </For>
                 <Show when={props.loading}>
                   <div class="cujuju-cf-status" aria-live="polite">

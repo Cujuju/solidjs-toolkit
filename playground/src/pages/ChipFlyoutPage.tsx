@@ -70,6 +70,7 @@ const [tri, setTri] = createSignal<TriStateValue>({ ...EMPTY_TRI_STATE });
   mode="tri-state"                  // or "multi"
   label="Broker"
   panelTitle="Filter by broker"
+  showActive
   options={BROKERS}
   value={tri()}
   onChange={setTri}
@@ -85,11 +86,12 @@ const [tri, setTri] = createSignal<TriStateValue>({ ...EMPTY_TRI_STATE });
 
       <h2>1 · Variants</h2>
       <div class="row">
-        <Card cap="tri-state — include / exclude, grouped options">
+        <Card cap="tri-state — live Active chips, grouped options">
           <ChipFlyout
             mode="tri-state"
             label="Broker"
             panelTitle="Filter by broker"
+            showActive
             options={BROKERS}
             value={tri()}
             onChange={(next) => { setTri(next); log.log('onChange', next); }}

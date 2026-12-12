@@ -68,19 +68,19 @@ export function createChipOptions(props: ChipFlyoutProps, panelShown: Accessor<b
 
   // Key both levels by stable strings so a refreshed page doesn't replace focused buttons.
   const groups = createMemo(() => {
-    const grouped = new Map<string, string[]>();
+    const grouped = new Map<string, ChipOption[]>();
     for (const opt of sortedOptions()) {
       const key = opt.group ?? '';
       const group = grouped.get(key);
-      if (group) group.push(opt.value);
-      else grouped.set(key, [opt.value]);
+      if (group) group.push(opt);
+      else grouped.set(key, [opt]);
     }
     const hoisted = nonNeutralAtOpen();
     if (hoisted?.size) {
-      for (const [key, values] of grouped) {
+      for (const [key, options] of grouped) {
         grouped.set(key, [
-          ...values.filter(value => hoisted.has(value)),
-          ...values.filter(value => !hoisted.has(value)),
+          ...options.filter(opt => hoisted.has(opt.value)),
+          ...options.filter(opt => !hoisted.has(opt.value)),
         ]);
       }
     }
@@ -89,9 +89,8 @@ export function createChipOptions(props: ChipFlyoutProps, panelShown: Accessor<b
 
   const byValue = createMemo(() => {
     const options = new Map<string, ChipOption>();
-    if (props.showActive) {
-      for (const opt of props.selectedOptions ?? []) options.set(opt.value, opt);
-    }
+    if (!props.showActive) return options;
+    for (const opt of props.selectedOptions ?? []) options.set(opt.value, opt);
     for (const opt of props.options) options.set(opt.value, opt);
     return options;
   });
@@ -136,16 +135,16 @@ export function createChipOptions(props: ChipFlyoutProps, panelShown: Accessor<b
     tabEls.get(list[next]!)?.focus();
   }
 
-  function renderChip(value: string, active = false): JSX.Element {
+  function renderChip(value: string, source?: Accessor<ChipOption | undefined>): JSX.Element {
     const state = () => selection().get(value) ?? 'unselected';
-    const option = () => byValue().get(value);
+    const option = source ?? (() => byValue().get(value));
     const label = () => option()?.label ?? value;
     const context = () => option()?.group ? `${label()} · ${option()?.group}` : label();
     // PINNED, not inherited: tri-state needs `glyph` so include-vs-exclude reads at rest,
     // `multi` takes `tint`. Inheriting let a default change silently remove the cue.
     return (
       <TriStateChip
-        label={active ? context() : label()}
+        label={source ? label() : context()}
         ariaLabel={props.showActive ? context() : undefined}
         value={state()}
         indicator={props.mode === 'multi' ? 'tint' : 'glyph'}

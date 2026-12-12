@@ -90,6 +90,10 @@ in Active. Switching from included to excluded leaves both copies in place.
 Active reserves space even when empty so the first click leaves the catalog
 under the pointer.
 
+Both sections fit chips using 7px of minimum side padding. Full rows divide
+the remaining space evenly, keeping the gaps fixed. The last row stays
+start-aligned so a lone chip keeps its natural width.
+
 Use a unique `value` across groups and tabs. Active shows the group alongside
 the label. Current `options` take precedence over `selectedOptions`, then the
 raw value is the fallback. Supplying metadata alone never selects a chip or
