@@ -3,14 +3,17 @@ export type { AnchoredPlacement, AnchoredPopoverProps } from './types.js';
 import {
   createAfterPaint,
   createEscapeOwner,
+  createIntersectionObserver,
   createResizeObserver,
   floatingBounds,
   getGlobalTarget,
   safeAddEventListener,
 } from '@cujuju/solidjs-hooks';
 import {
+  createContext,
   createEffect,
   createSignal,
+  useContext,
   type JSX,
 } from 'solid-js';
 import { Portal } from 'solid-js/web';
@@ -27,6 +30,14 @@ const DEFAULT_POPOVER_VIEWPORT_MARGIN_PX = 8;
 /** The separator set `DOMTokenList` rejects inside a single token. */
 const ASCII_WHITESPACE = /[\t\n\f\r ]+/;
 
+/** The nearest enclosing popover's visibility; true outside any. */
+const ShownContext = createContext<() => boolean>(() => true);
+
+/** False while the enclosing popover hides for a clipped anchor, its own or an outer popover's. */
+export function useAnchoredPopoverShown(): () => boolean {
+  return useContext(ShownContext);
+}
+
 /* Dismiss order lives in `createEscapeOwner`'s shared stack, not a module-scope array here:
  * this component is inlined into several dists, and a per-module stack gave each one its own. */
 
@@ -37,6 +48,11 @@ const ASCII_WHITESPACE = /[\t\n\f\r ]+/;
 export default function AnchoredPopover(props: AnchoredPopoverProps): JSX.Element {
   const [panelEl, setPanelEl] = createSignal<HTMLDivElement | undefined>(undefined);
   const [pos, setPos] = createSignal<{ top: number; left: number } | null>(null);
+  /** False while every pixel of the anchor is clipped away (scrolled out of its pane, hidden). */
+  const [anchorShown, setAnchorShown] = createSignal(true);
+  // A popover opened from inside another hides with it: its anchor is still geometrically in view.
+  const parentShown = useContext(ShownContext);
+  const shown = (): boolean => anchorShown() && parentShown();
   const afterPaint = createAfterPaint();
   /** Set on an open transition, consumed by the frame that fires re-promote + onShown. */
   let showPending = false;
@@ -144,14 +160,24 @@ export default function AnchoredPopover(props: AnchoredPopoverProps): JSX.Elemen
     return isOpen;
   }, false);
 
-  // Outside-click dismiss on document pointerdown. Excludes the panel,
-  // the anchor, the horizontalAnchor, and anything the consumer's
-  // `shouldSuppressDismiss` predicate accepts.
+  // Escape dismiss, like the UA's auto popovers. Only the topmost open surface in the app
+  // dismisses, and it consumes the key — pill pickers and chip flyouts share the same stack.
+  const escapeOwner = createEscapeOwner({
+    open: () => props.open(),
+    onDismiss: () => props.onDismiss(),
+    // Inner handlers keep their own Escape: one raised inside the panel or an anchor reaches them first.
+    owns: () => [panelEl(), props.anchor(), props.horizontalAnchor?.()],
+  });
+
+  // Outside-click dismiss on document pointerdown. Excludes the panel, the anchor, the
+  // horizontalAnchor, surfaces stacked above this one (a picker it opened), and anything the
+  // consumer's `shouldSuppressDismiss` predicate accepts.
   const onPointerDown = (e: Event): void => {
     if (!props.open()) return;
     const target = e.target as Node | null;
     if (!target) return;
     if (panelEl()?.contains(target)) return;
+    if (escapeOwner.ownsAbove(target)) return;
     const targetEl =
       target.nodeType === Node.ELEMENT_NODE
         ? (target as Element)
@@ -165,15 +191,6 @@ export default function AnchoredPopover(props: AnchoredPopoverProps): JSX.Elemen
   };
   safeAddEventListener(getGlobalTarget('document'), 'pointerdown', onPointerDown);
 
-  // Escape dismiss, like the UA's auto popovers. Only the topmost open surface in the app
-  // dismisses, and it consumes the key — pill pickers and chip flyouts share the same stack.
-  createEscapeOwner({
-    open: () => props.open(),
-    onDismiss: () => props.onDismiss(),
-    // Inner handlers keep their own Escape: one raised inside the panel or an anchor reaches them first.
-    owns: () => [panelEl(), props.anchor(), props.horizontalAnchor?.()],
-  });
-
   // Reposition on resize. Closing would also be reasonable; consumer
   // can achieve that by calling onDismiss themselves.
   const onResize = (): void => {
@@ -181,12 +198,11 @@ export default function AnchoredPopover(props: AnchoredPopoverProps): JSX.Elemen
   };
   safeAddEventListener(getGlobalTarget('window'), 'resize', onResize);
   // An ancestor scroller moves the anchor but not this fixed panel. Capture: `scroll` doesn't
-  // bubble. The panel's own scrolling moves nothing, so it is skipped.
-  const afterScroll = createAfterPaint();
+  // bubble. Synchronous: `scroll` fires before this frame's paint; a deferred move paints a frame late.
   const onScroll = (e: Event): void => {
     if (!props.open()) return;
     if (e.target instanceof Node && panelEl()?.contains(e.target)) return;
-    afterScroll(onResize);
+    computeAndClamp();
   };
   safeAddEventListener(getGlobalTarget('window'), 'scroll', onScroll, {
     capture: true,
@@ -194,6 +210,15 @@ export default function AnchoredPopover(props: AnchoredPopoverProps): JSX.Elemen
   });
   // Content-driven size changes (rows added, late data) invalidate the clamp too.
   createResizeObserver(panelEl, onResize);
+  // A clipped-away anchor hides the panel (still open), else the clamp pins it over unrelated UI.
+  // The observer measures against every clipping ancestor, so a scrolled pane counts.
+  createIntersectionObserver(
+    () => (props.open() ? props.anchor() ?? undefined : undefined),
+    (entry) => setAnchorShown(entry.isIntersecting),
+  );
+  createEffect(() => {
+    if (!props.open()) setAnchorShown(true);
+  });
 
   // Reactive shellClass application. Tracks the prop so a consumer
   // that swaps shellClass gets the old class removed and the new one
@@ -245,6 +270,7 @@ export default function AnchoredPopover(props: AnchoredPopoverProps): JSX.Elemen
                 position: 'fixed',
                 top: `${pos()!.top}px`,
                 left: `${pos()!.left}px`,
+                visibility: shown() ? undefined : 'hidden',
                 right: 'auto',
                 bottom: 'auto',
                 margin: '0',
@@ -275,7 +301,7 @@ export default function AnchoredPopover(props: AnchoredPopoverProps): JSX.Elemen
           aria-label={props['aria-label']}
           id={props.id}
         >
-          {props.children}
+          <ShownContext.Provider value={shown}>{props.children}</ShownContext.Provider>
         </div>
       </div>
     </Portal>

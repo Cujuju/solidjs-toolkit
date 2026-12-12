@@ -270,3 +270,23 @@ describe('two separately bundled copies of the module', () => {
     expect(fromB).toHaveBeenCalledTimes(2);
   });
 });
+
+describe('createEscapeOwner ownsAbove', () => {
+  it('is true only for nodes owned by an open entry stacked above', () => {
+    const lowerNode = document.createElement('div');
+    const upperNode = document.createElement('div');
+    const inner = document.createElement('span');
+    upperNode.appendChild(inner);
+    const [upperOpen, setUpperOpen] = createSignal(true);
+    const lower = root(() => createEscapeOwner({ open: () => true, onDismiss: () => {}, owns: () => [lowerNode] }));
+    const upper = root(() => createEscapeOwner({ open: upperOpen, onDismiss: () => {}, owns: () => [upperNode] }));
+
+    expect(lower.ownsAbove(inner), 'a press in the nested layer reads as outside').toBe(true);
+    expect(lower.ownsAbove(lowerNode), 'its own node is not above it').toBe(false);
+    expect(upper.ownsAbove(lowerNode), 'a lower layer is not above').toBe(false);
+    expect(lower.ownsAbove(null)).toBe(false);
+
+    setUpperOpen(false);
+    expect(lower.ownsAbove(inner), 'a closed layer still counted').toBe(false);
+  });
+});
