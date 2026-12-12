@@ -1,18 +1,5 @@
-import { createEffect, createMemo, createSignal, createUniqueId, onCleanup, type Accessor, type JSX } from 'solid-js';
+import { createEffect, createMemo, createSignal, createUniqueId, onCleanup, type Accessor } from 'solid-js';
 import type { KvTooltipProps } from './types.js';
-
-/** Visually hidden. Inline, not a class, so it stays hidden without the package stylesheet. */
-export const SR_ONLY_STYLE: JSX.CSSProperties = {
-  position: 'absolute',
-  width: '1px',
-  height: '1px',
-  padding: '0',
-  margin: '-1px',
-  overflow: 'hidden',
-  clip: 'rect(0, 0, 0, 0)',
-  'white-space': 'nowrap',
-  border: '0',
-};
 
 /** Elements that already take keyboard focus — see the `focusable` prop. */
 const FOCUSABLE_SELECTOR =
@@ -20,22 +7,6 @@ const FOCUSABLE_SELECTOR =
 
 /** The attributes `FOCUSABLE_SELECTOR` reads — a change to any of them can flip the AUTO probe. */
 const FOCUSABLE_ATTRIBUTES = ['href', 'contenteditable', 'tabindex', 'disabled'];
-
-/**
- * No `position: relative` outside `text`: the portalled fixed panel doesn't need a
- * containing block, and it could create an unwanted stacking context.
- */
-export function wrapperStyle(layout: 'text' | 'control' | 'contents' | 'block'): JSX.CSSProperties {
-  if (layout === 'contents') return { display: 'contents' };
-  if (layout === 'block') return { display: 'block', width: '100%' };
-  if (layout === 'control') return { display: 'inline-flex', 'align-items': 'center' };
-  return {
-    position: 'relative',
-    display: 'inline',
-    overflow: 'hidden',
-    'text-overflow': 'ellipsis',
-  };
-}
 
 /** `key: value` per pair — the fallback accessible text for a KV tooltip. */
 function describeEntries(entries: Array<[string, string]>): string {

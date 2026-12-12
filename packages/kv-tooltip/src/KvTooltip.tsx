@@ -18,7 +18,7 @@ import {
   TooltipContent,
   type KvTooltipAnchor,
 } from './TooltipContent.js';
-import { createTooltipDescription, SR_ONLY_STYLE, wrapperStyle } from './tooltipWrapper.js';
+import { createTooltipDescription } from './tooltipWrapper.js';
 import type { KvTooltipProps } from './types.js';
 export type { KvTooltipProps } from './types.js';
 
@@ -144,10 +144,9 @@ export function KvTooltip(props: KvTooltipProps): JSX.Element {
   return (
     <span
       ref={wrapperEl}
-      class={props.class}
+      class={`cuj-kv-${wrapperLayout()} ${props.class ?? ''}`.trim()}
       tabindex={wrapperTabIndex()}
       aria-describedby={hasDescription() ? descriptionId : undefined}
-      style={wrapperStyle(wrapperLayout())}
       // Keyboard parity with hover: focus shows the panel, blur hides it.
       // `focusin`/`focusout` (not focus/blur) so focus landing on a CHILD
       // control counts — those bubble, focus/blur do not.
@@ -192,7 +191,7 @@ export function KvTooltip(props: KvTooltipProps): JSX.Element {
       {/* Always mounted: a hover-only description is unreachable by screen readers,
                 and `aria-describedby` must not dangle. */}
       <Show when={hasDescription()}>
-        <span id={descriptionId} style={SR_ONLY_STYLE}>
+        <span id={descriptionId} class="cuj-kv-description">
           {description()}
         </span>
       </Show>

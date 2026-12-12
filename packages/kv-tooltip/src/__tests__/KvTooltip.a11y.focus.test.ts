@@ -1,4 +1,6 @@
-import { describe, it, expect, vi } from 'vitest';
+/// <reference types="vite/client" />
+import styles from '../styles.css?raw';
+import { beforeAll, describe, it, expect, vi } from 'vitest';
 import { render } from 'solid-js/web';
 import { createComponent, createSignal } from 'solid-js';
 import { KvTooltip } from '../KvTooltip.js';
@@ -10,6 +12,13 @@ const GAP = DEFAULT_ANCHOR_GAP_PX;
 
 describe('KvTooltip accessibility', () => {
   useTooltipTimers();
+
+  beforeAll(() => {
+    const sheet = document.createElement('style');
+    sheet.textContent = styles;
+    document.head.append(sheet);
+    return () => sheet.remove();
+  });
 
   it('keeps its own tab stop around a disabled button, and drops it once the button enables', async () => {
     const host = document.createElement('div');
@@ -174,7 +183,7 @@ describe('KvTooltip accessibility', () => {
 
   it("default 'text' layout keeps the historical inline+ellipsis box", () => {
     const { dispose, container } = renderTooltip({ entries: { A: '1' }, children: 'text' });
-    const style = getWrapper(container).style;
+    const style = getComputedStyle(getWrapper(container));
     expect(style.display).toBe('inline');
     expect(style.overflow).toBe('hidden');
     expect(style.textOverflow).toBe('ellipsis');
@@ -187,7 +196,7 @@ describe('KvTooltip accessibility', () => {
       wrapperLayout: 'control',
       children: 'x',
     });
-    const style = getWrapper(container).style;
+    const style = getComputedStyle(getWrapper(container));
     expect(style.display).toBe('inline-flex');
     expect(style.overflow).toBe('');
     expect(style.textOverflow).toBe('');
@@ -201,12 +210,15 @@ describe('KvTooltip accessibility', () => {
       children: 'x',
     });
     const wrapper = getWrapper(container);
-    expect(wrapper.style.display).toBe('contents');
+    expect(getComputedStyle(wrapper).display).toBe('contents');
     // A boxless wrapper cannot draw a focus ring, so the child owns the
     // keyboard path — see the wrapperLayout doc.
     expect(wrapper.getAttribute('tabindex')).toBeNull();
     // The description still exists; only the tab stop is delegated.
-    expect(getDescriptionNode(container)).not.toBeNull();
+    const description = getDescriptionNode(container)!;
+    expect(getComputedStyle(description).position).toBe('absolute');
+    expect(description.hasAttribute('style')).toBe(false);
+    expect(wrapper.hasAttribute('style')).toBe(false);
     dispose();
   });
 });
