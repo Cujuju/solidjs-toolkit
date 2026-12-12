@@ -21,6 +21,10 @@ interface BaseProps {
    *  `panelTitle` is set). */
   label: string;
   options: ChipOption[];
+  /** Pin live copies of selected chips above the catalog. Source options keep their original order. */
+  showActive?: boolean;
+  /** Extra labels and groups for active values absent from the current options, e.g. another page or tab. */
+  selectedOptions?: readonly ChipOption[];
   /** Overrides the panel header text. */
   panelTitle?: string;
   /** Sort options alphabetically before rendering. Groups still obey
@@ -79,4 +83,3 @@ interface MultiProps extends BaseProps {
 }
 
 export type ChipFlyoutProps = TriStateProps | MultiProps;
-

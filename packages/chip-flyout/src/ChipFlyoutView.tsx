@@ -1,6 +1,7 @@
 import { GlassMenu } from '@cujuju/solidjs-glass-menu';
 import { For, Show, type Accessor, type JSX } from 'solid-js';
 import { Portal } from 'solid-js/web';
+import { ActiveChips } from './ActiveChips.js';
 import type { createChipOptions } from './createChipOptions.js';
 import type { ChipFlyoutProps } from './types.js';
 
@@ -22,6 +23,7 @@ interface ChipFlyoutViewState extends ReturnType<typeof createChipOptions> {
 }
 
 export function renderChipFlyout(props: ChipFlyoutProps, state: ChipFlyoutViewState): JSX.Element {
+  const hasSelection = () => state.selection().size > 0;
   return (
     <>
       <button
@@ -53,6 +55,7 @@ export function renderChipFlyout(props: ChipFlyoutProps, state: ChipFlyoutViewSt
           <GlassMenu
             ref={(el) => (state.panelEl = el)}
             class="cujuju-cf-panel"
+            classList={{ 'cujuju-cf-panel--active': props.showActive }}
             style={{
               top: `${state.pos()!.top}px`,
               left: `${state.pos()!.left}px`,
@@ -73,11 +76,16 @@ export function renderChipFlyout(props: ChipFlyoutProps, state: ChipFlyoutViewSt
             aria-label={`${props.panelTitle ?? props.label} filter`}
             title={props.panelTitle ?? props.label}
             headerAction={
-              <Show when={state.counts().included > 0 || state.counts().excluded > 0}>
+              <Show when={props.showActive || hasSelection()}>
                 <button
                   type="button"
                   class="cujuju-cf-clear"
-                  onClick={state.clearAll}
+                  disabled={!hasSelection()}
+                  onClick={() => {
+                    // Clear disappears with the last selection.
+                    if (props.showActive) state.panelEl?.focus({ preventScroll: true });
+                    state.clearAll();
+                  }}
                 >
                   Clear
                 </button>
@@ -86,6 +94,9 @@ export function renderChipFlyout(props: ChipFlyoutProps, state: ChipFlyoutViewSt
             onClose={() => state.closePanel()}
           >
             <div class="cujuju-cf-body">
+              <Show when={props.showActive}>
+                <ActiveChips options={state} multi={props.mode === 'multi'} />
+              </Show>
               <Show when={state.tabs().length > 0}>
                 <div
                   class="cujuju-cf-tabs"
@@ -123,13 +134,11 @@ export function renderChipFlyout(props: ChipFlyoutProps, state: ChipFlyoutViewSt
                   onInput={(e) =>
                     props.onSearchInput?.(e.currentTarget.value)
                   }
-                  placeholder="Search…"
+                  placeholder={props.showActive ? 'Search catalog…' : 'Search…'}
                   aria-label={`Search ${props.panelTitle ?? props.label}`}
                 />
               </Show>
-              {/* The option list is what a tab controls, so it carries the `tabpanel`
-                                role and points back at the active tab. Rendered unconditionally,
-                                styled as the body's flex column. */}
+              {/* The tab controls catalog results only. Active spans every tab. */}
               <div
                 class="cujuju-cf-tabpanel"
                 id={state.panelDomId}
@@ -140,56 +149,49 @@ export function renderChipFlyout(props: ChipFlyoutProps, state: ChipFlyoutViewSt
                     : undefined
                 }
               >
+                <For each={[...state.groups().keys()]}>
+                  {group => {
+                    const options = () => state.groups().get(group);
+                    return <>
+                      <Show when={group}>
+                        <div class="cujuju-cf-group-header">
+                          {group.charAt(0).toUpperCase() + group.slice(1)}
+                        </div>
+                      </Show>
+                      <div class="cujuju-cf-chips">
+                        <For each={options()?.map(option => option.value)}>
+                          {(value, index) => state.renderChip(value, () => options()?.[index()])}
+                        </For>
+                      </div>
+                    </>;
+                  }}
+                </For>
+                <Show when={props.loading}>
+                  <div class="cujuju-cf-status" aria-live="polite">
+                    Loading…
+                  </div>
+                </Show>
                 <Show
-                  when={state.grouped()}
-                  fallback={
-                    <div class="cujuju-cf-chips">
-                      <For each={state.hoistNonNeutral(state.sortedOptions())}>{state.renderChip}</For>
-                    </div>
+                  when={
+                    !props.loading &&
+                    props.onSearchInput !== undefined &&
+                    state.sortedOptions().length === 0
                   }
                 >
-                  <For each={state.grouped()!}>
-                    {([groupLabel, opts]) => (
-                      <>
-                        <Show when={groupLabel}>
-                          <div class="cujuju-cf-group-header">
-                            {groupLabel.charAt(0).toUpperCase() +
-                              groupLabel.slice(1)}
-                          </div>
-                        </Show>
-                        <div class="cujuju-cf-chips">
-                          <For each={state.hoistNonNeutral(opts)}>{state.renderChip}</For>
-                        </div>
-                      </>
-                    )}
-                  </For>
+                  <div class="cujuju-cf-status">No matches.</div>
+                </Show>
+                {/* Scrolling to this button loads the next page; the button stays for keyboard users. */}
+                <Show when={props.hasMore && props.onLoadMore && !props.loading}>
+                  <button
+                    ref={(el) => (state.loadMoreSentinel = el)}
+                    type="button"
+                    class="cujuju-cf-load-more"
+                    onClick={() => props.onLoadMore?.()}
+                  >
+                    Load more
+                  </button>
                 </Show>
               </div>
-              <Show when={props.loading}>
-                <div class="cujuju-cf-status" aria-live="polite">
-                  Loading…
-                </div>
-              </Show>
-              <Show
-                when={
-                  !props.loading &&
-                  props.onSearchInput !== undefined &&
-                  state.sortedOptions().length === 0
-                }
-              >
-                <div class="cujuju-cf-status">No matches.</div>
-              </Show>
-              {/* Scrolling to this button loads the next page; the button stays for keyboard users. */}
-              <Show when={props.hasMore && props.onLoadMore && !props.loading}>
-                <button
-                  ref={(el) => (state.loadMoreSentinel = el)}
-                  type="button"
-                  class="cujuju-cf-load-more"
-                  onClick={() => props.onLoadMore?.()}
-                >
-                  Load more
-                </button>
-              </Show>
             </div>
           </GlassMenu>
         </Portal>

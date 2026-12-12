@@ -1,4 +1,4 @@
-import { EMPTY_TRI_STATE, TriStateChip, applyTriState, tristateOf, type TriState } from '@cujuju/solidjs-tri-state-chip';
+import { EMPTY_TRI_STATE, TriStateChip, applyTriState, type TriState } from '@cujuju/solidjs-tri-state-chip';
 import { createMemo, createUniqueId, on, type Accessor, type JSX } from 'solid-js';
 import type { ChipFlyoutProps, ChipFlyoutTab, ChipOption } from './types.js';
 
@@ -8,12 +8,18 @@ function multiNextState(current: TriState): TriState {
 }
 
 export function createChipOptions(props: ChipFlyoutProps, panelShown: Accessor<boolean>) {
-  function chipState(value: string): TriState {
+  // Both copies read one index. Repeated linear lookups get expensive with large selections.
+  const selection = createMemo(() => {
+    const states = new Map<string, TriState>();
+    const included = props.mode === 'multi' ? props.value : props.value.included;
+    for (const value of included) states.set(value, 'included');
     if (props.mode === 'tri-state') {
-      return tristateOf(props.value, value);
+      for (const value of props.value.excluded) {
+        if (!states.has(value)) states.set(value, 'excluded');
+      }
     }
-    return props.value.includes(value) ? 'included' : 'unselected';
-  }
+    return states;
+  });
 
   function clearAll() {
     if (props.mode === 'tri-state') {
@@ -49,28 +55,10 @@ export function createChipOptions(props: ChipFlyoutProps, panelShown: Accessor<b
     return { included: props.value.length, excluded: 0 };
   });
 
-  // Values non-neutral (enabled or disabled) when the panel opened. Snapshotted, not live,
-  // so a toggled chip never moves under the pointer; the next open re-sorts.
+  // Only the original layout partitions options by their state at open.
   const nonNeutralAtOpen = createMemo(
-    on(panelShown, (shown) => {
-      if (!shown) return null;
-      return new Set(
-        props.mode === 'tri-state'
-          ? [...props.value.included, ...props.value.excluded]
-          : props.value,
-      );
-    }),
+    on(() => panelShown() && !props.showActive, snapshot => snapshot ? selection() : null),
   );
-
-  /** Stable partition: chips non-neutral at open first; both runs keep their incoming order. */
-  function hoistNonNeutral(opts: ChipOption[]): ChipOption[] {
-    const hoisted = nonNeutralAtOpen();
-    if (!hoisted || hoisted.size === 0) return opts;
-    return [
-      ...opts.filter((o) => hoisted.has(o.value)),
-      ...opts.filter((o) => !hoisted.has(o.value)),
-    ];
-  }
 
   const sortedOptions = createMemo(() =>
     props.sort
@@ -78,18 +66,33 @@ export function createChipOptions(props: ChipFlyoutProps, panelShown: Accessor<b
       : props.options,
   );
 
-  // Produces ordered [groupLabel, options][] when any option has a
-  // group; returns null for flat (ungrouped) option sets.
-  const grouped = createMemo(() => {
-    const opts = sortedOptions();
-    if (!opts.some((o) => o.group)) return null;
-    const m = new Map<string, ChipOption[]>();
-    for (const opt of opts) {
+  // Key both levels by stable strings so a refreshed page doesn't replace focused buttons.
+  const groups = createMemo(() => {
+    const grouped = new Map<string, ChipOption[]>();
+    for (const opt of sortedOptions()) {
       const key = opt.group ?? '';
-      if (!m.has(key)) m.set(key, []);
-      m.get(key)!.push(opt);
+      const group = grouped.get(key);
+      if (group) group.push(opt);
+      else grouped.set(key, [opt]);
     }
-    return [...m.entries()];
+    const hoisted = nonNeutralAtOpen();
+    if (hoisted?.size) {
+      for (const [key, options] of grouped) {
+        grouped.set(key, [
+          ...options.filter(opt => hoisted.has(opt.value)),
+          ...options.filter(opt => !hoisted.has(opt.value)),
+        ]);
+      }
+    }
+    return grouped;
+  });
+
+  const byValue = createMemo(() => {
+    const options = new Map<string, ChipOption>();
+    if (!props.showActive) return options;
+    for (const opt of props.selectedOptions ?? []) options.set(opt.value, opt);
+    for (const opt of props.options) options.set(opt.value, opt);
+    return options;
   });
 
   // ── Tab strip ───────────────────────────────────────────────────
@@ -132,20 +135,27 @@ export function createChipOptions(props: ChipFlyoutProps, panelShown: Accessor<b
     tabEls.get(list[next]!)?.focus();
   }
 
-  function renderChip(opt: ChipOption): JSX.Element {
-    const state = () => chipState(opt.value);
+  function renderChip(value: string, source?: Accessor<ChipOption | undefined>): JSX.Element {
+    const state = () => selection().get(value) ?? 'unselected';
+    const option = source ?? (() => byValue().get(value));
+    const label = () => option()?.label ?? value;
+    const context = () => option()?.group ? `${label()} · ${option()?.group}` : label();
     // PINNED, not inherited: tri-state needs `glyph` so include-vs-exclude reads at rest,
     // `multi` takes `tint`. Inheriting let a default change silently remove the cue.
     return (
       <TriStateChip
-        label={opt.label}
+        label={source ? label() : context()}
+        ariaLabel={props.showActive ? context() : undefined}
         value={state()}
         indicator={props.mode === 'multi' ? 'tint' : 'glyph'}
         nextState={props.mode === 'multi' ? multiNextState : undefined}
-        onCycle={(next) => onChipCycle(opt.value, next)}
+        onCycle={(next) => onChipCycle(value, next)}
       />
     );
   }
 
-  return { chipState, clearAll, onChipCycle, counts, sortedOptions, grouped, tabs, activeTabId, tabEls, tabDomId, panelDomId, onTabKeyDown, hoistNonNeutral, renderChip };
+  return {
+    clearAll, counts, selection, byValue, sortedOptions, groups, renderChip,
+    tabs, activeTabId, tabEls, tabDomId, panelDomId, onTabKeyDown,
+  };
 }

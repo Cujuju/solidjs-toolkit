@@ -12,9 +12,9 @@ The panel follows the trigger via `getBoundingClientRect`, clamps
 inside the viewport, and dismisses on outside click, Escape, viewport
 resize, and page scroll (in-panel scroll is preserved).
 
-Chips that are enabled or disabled when the panel opens are listed first
-(within their group, keeping `sort` order). The order is fixed while the
-panel is open, so a toggled chip never moves; the next open re-sorts.
+By default, each group lists its included and excluded chips first when
+the panel opens. That order stays fixed until the next open. For large
+catalogs, `showActive` pins a live copy of every selection above all groups.
 
 Opening moves focus into the panel: the search input (skipped on a coarse
 pointer, where it would raise the soft keyboard), else the active tab, else
@@ -58,6 +58,8 @@ Multi-select:
 | `mode` | `'tri-state' \| 'multi'` | Selection model. |
 | `label` | `string` | Trigger text + default panel title. |
 | `options` | `ChipOption[]` | `{ value, label, group? }`. Options sharing a `group` render under a header. |
+| `showActive` | `boolean?` | Reserve a scrollable Active section and keep the catalog in its original or sorted order. |
+| `selectedOptions` | `readonly ChipOption[]?` | Labels and groups for selected values outside the current results. Used with `showActive`. |
 | `value` / `onChange` | `TriStateValue` / `string[]` | Shape depends on `mode`. |
 | `panelTitle` | `string?` | Overrides the panel header text. |
 | `sort` | `boolean?` | Sort options alphabetically. |
@@ -68,6 +70,42 @@ Multi-select:
 | `loading`, `hasMore`, `onLoadMore`, `searchValue`, `onSearchInput`, `topSlot` | — | Server-backed typeahead extensions; each is independent. |
 | `tabs` | `readonly ChipFlyoutTab[]?` | `{ id, label }` per tab. Renders a tab strip above the search input; empty/omitted renders nothing. |
 | `activeTab` / `onTabChange` | `string?` / `(id) => void` | Controlled tab selection. Falls back to the first tab when `activeTab` is unset **or names no tab in `tabs`**. `onTabChange` fires on click and on Enter/Space — not on arrow keys. |
+
+### Active selections
+
+```tsx
+<ChipFlyout
+  label="Tags"
+  mode="tri-state"
+  showActive
+  options={page()}
+  selectedOptions={selectedTags()}
+  value={tags()}
+  onChange={setTags}
+/>
+```
+
+Both copies cycle the same controlled value. A new selection appears first
+in Active. Switching from included to excluded leaves both copies in place.
+Active reserves space even when empty so the first click leaves the catalog
+under the pointer.
+
+Both sections fit chips using 7px of minimum side padding. Full rows divide
+the remaining space evenly, keeping the gaps fixed. The last row stays
+start-aligned so a lone chip keeps its natural width.
+
+Use a unique `value` across groups and tabs. Active shows the group alongside
+the label. Current `options` take precedence over `selectedOptions`, then the
+raw value is the fallback. Supplying metadata alone never selects a chip or
+adds it to the catalog.
+
+**Find active** filters labels and groups locally across pages and tabs.
+Adding a selection clears this filter and scrolls Active to the top.
+Catalog search and pagination stay under caller control.
+
+Tab enters the active chips once. Left, Right, Home and End move focus.
+Space or Enter cycles a chip. Removing it moves focus to a neighbor or
+the empty list.
 
 ### Tabs
 
