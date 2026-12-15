@@ -4,7 +4,8 @@
  */
 
 import { describe, it, expect, vi } from 'vitest';
-import { createRoot, createSignal } from 'solid-js';
+import * as solid from 'solid-js';
+import { createComponent, createRoot, createSignal } from 'solid-js';
 import {
   createEscapeOwner,
   isEscapeDismissing,
@@ -241,14 +242,18 @@ describe('createEscapeOwner', () => {
 });
 
 describe('two separately bundled copies of the module', () => {
-  it('share one stack and one document listener', async () => {
-    // Same Solid, a second copy of THIS module — exactly what bundling the primitive into two
-    // dists produces. Without the mock, resetModules would also fork solid-js.
-    const solid = await import('solid-js');
+  // Same Solid, a second copy of THIS module — exactly what bundling the primitive into two
+  // dists produces. Without the mock, resetModules would also fork solid-js.
+  const loadSecondCopy = async (): Promise<typeof import('../createEscapeOwner.js')> => {
     vi.doMock('solid-js', () => solid);
     vi.resetModules();
-    const copyB = (await import('../createEscapeOwner.js')) as typeof import('../createEscapeOwner.js');
+    const copy = (await import('../createEscapeOwner.js')) as typeof import('../createEscapeOwner.js');
     vi.doUnmock('solid-js');
+    return copy;
+  };
+
+  it('share one stack and one document listener', async () => {
+    const copyB = await loadSecondCopy();
     expect(copyB.createEscapeOwner, 'vi.resetModules returned the same module instance').not.toBe(
       createEscapeOwner,
     );
@@ -269,24 +274,84 @@ describe('two separately bundled copies of the module', () => {
     expect(fromA).not.toHaveBeenCalled();
     expect(fromB).toHaveBeenCalledTimes(2);
   });
+
+  it("share one opener scope: copy B's surface inside copy A's Scope is nested", async () => {
+    const copyB = await loadSecondCopy();
+
+    const picker = document.createElement('div');
+    const outer = root(() => {
+      const a = createEscapeOwner({ open: () => true, onDismiss: () => {} });
+      createComponent(a.Scope, {
+        get children() {
+          copyB.createEscapeOwner({ open: () => true, onDismiss: () => {}, owns: () => [picker] });
+          return undefined;
+        },
+      });
+      return a;
+    });
+
+    expect(outer.ownsAbove(picker), "copy A's scope was invisible to copy B").toBe(true);
+  });
 });
 
 describe('createEscapeOwner ownsAbove', () => {
-  it('is true only for nodes owned by an open entry stacked above', () => {
-    const lowerNode = document.createElement('div');
-    const upperNode = document.createElement('div');
+  type Owner = ReturnType<typeof createEscapeOwner>;
+  const surface = (open: () => boolean = () => true) => {
+    const node = document.createElement('div');
+    const owner = (): Owner => createEscapeOwner({ open, onDismiss: () => {}, owns: () => [node] });
+    return { node, owner };
+  };
+  /** Runs `fn` inside `opener`'s Scope, as a surface rendered in its content would. */
+  const within = <T>(opener: Owner, fn: () => T): T => {
+    let made!: T;
+    createComponent(opener.Scope, {
+      get children() {
+        made = fn();
+        return undefined;
+      },
+    });
+    return made;
+  };
+
+  it('is true only for nodes owned by an open entry opened from this one', () => {
+    const [childOpen, setChildOpen] = createSignal(true);
+    const parentSurface = surface();
+    const childSurface = surface(childOpen);
     const inner = document.createElement('span');
-    upperNode.appendChild(inner);
-    const [upperOpen, setUpperOpen] = createSignal(true);
-    const lower = root(() => createEscapeOwner({ open: () => true, onDismiss: () => {}, owns: () => [lowerNode] }));
-    const upper = root(() => createEscapeOwner({ open: upperOpen, onDismiss: () => {}, owns: () => [upperNode] }));
+    childSurface.node.appendChild(inner);
+    const [parent, child] = root(() => {
+      const p = parentSurface.owner();
+      return [p, within(p, () => childSurface.owner())] as const;
+    });
 
-    expect(lower.ownsAbove(inner), 'a press in the nested layer reads as outside').toBe(true);
-    expect(lower.ownsAbove(lowerNode), 'its own node is not above it').toBe(false);
-    expect(upper.ownsAbove(lowerNode), 'a lower layer is not above').toBe(false);
-    expect(lower.ownsAbove(null)).toBe(false);
+    expect(parent.ownsAbove(inner), 'a press in the nested layer reads as outside').toBe(true);
+    expect(parent.ownsAbove(parentSurface.node), 'its own node is not above it').toBe(false);
+    expect(child.ownsAbove(parentSurface.node), 'a lower layer is not above').toBe(false);
+    expect(parent.ownsAbove(null)).toBe(false);
 
-    setUpperOpen(false);
-    expect(lower.ownsAbove(inner), 'a closed layer still counted').toBe(false);
+    setChildOpen(false);
+    expect(parent.ownsAbove(inner), 'a closed layer still counted').toBe(false);
+  });
+
+  it('is false for a sibling surface that merely opened later', () => {
+    const a = surface();
+    const b = surface();
+    const ownerA = root(() => a.owner());
+    root(() => b.owner());
+
+    expect(ownerA.ownsAbove(b.node), 'stack order alone read as nesting').toBe(false);
+  });
+
+  it('follows the opener chain through intermediate surfaces', () => {
+    const outer = surface();
+    const middle = surface();
+    const leaf = surface();
+    const outerOwner = root(() => {
+      const o = outer.owner();
+      within(o, () => within(middle.owner(), () => leaf.owner()));
+      return o;
+    });
+
+    expect(outerOwner.ownsAbove(leaf.node), 'a grandchild surface reads as outside').toBe(true);
   });
 });

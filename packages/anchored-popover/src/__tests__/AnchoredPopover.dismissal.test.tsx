@@ -11,22 +11,23 @@ setupPopoverTest(() => { dispose?.(); dispose = null; });
 
 describe('AnchoredPopover', () => {
 
-  it('does NOT fire onDismiss on a press inside a surface opened above it (a portalled picker)', () => {
+  it('does NOT fire onDismiss on a press inside a surface opened from its panel (a portalled picker)', () => {
     const onDismiss = vi.fn();
     const anchor = makeAnchor();
     const picker = document.createElement('div');
     document.body.appendChild(picker);
     const [pickerOpen, setPickerOpen] = createSignal(false);
+    const Picker = () => {
+      // Portalled: the picker node lives outside the panel, but its owner is created in it.
+      createEscapeOwner({ open: pickerOpen, onDismiss: () => {}, owns: () => [picker] });
+      return null;
+    };
     dispose = render(
-      () => {
-        // Opened after the popover, as a picker opened from inside it would be.
-        createEscapeOwner({ open: pickerOpen, onDismiss: () => {}, owns: () => [picker] });
-        return (
-          <AnchoredPopover open={() => true} anchor={() => anchor} onDismiss={onDismiss}>
-            <div>content</div>
-          </AnchoredPopover>
-        );
-      },
+      () => (
+        <AnchoredPopover open={() => true} anchor={() => anchor} onDismiss={onDismiss}>
+          <Picker />
+        </AnchoredPopover>
+      ),
       document.body,
     );
     setPickerOpen(true);
@@ -37,6 +38,29 @@ describe('AnchoredPopover', () => {
     setPickerOpen(false);
     picker.dispatchEvent(new Event('pointerdown', { bubbles: true }));
     expect(onDismiss, 'once the picker closes, the same node is outside').toHaveBeenCalledTimes(1);
+  });
+
+  it('fires onDismiss on a press inside a sibling popover that opened after it', () => {
+    const dismissA = vi.fn();
+    const [openB, setOpenB] = createSignal(false);
+    dispose = render(
+      () => (
+        <>
+          <AnchoredPopover open={() => true} anchor={() => makeAnchor()} onDismiss={dismissA}>
+            <div>A</div>
+          </AnchoredPopover>
+          <AnchoredPopover open={openB} anchor={() => makeAnchor()} onDismiss={() => setOpenB(false)}>
+            <button data-in-b>B</button>
+          </AnchoredPopover>
+        </>
+      ),
+      document.body,
+    );
+    setOpenB(true);
+
+    const inB = document.querySelector('[data-in-b]') as HTMLElement;
+    inB.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    expect(dismissA, 'stack order alone read as nesting').toHaveBeenCalledTimes(1);
   });
 
   it('fires onDismiss on outside pointerdown when open', () => {

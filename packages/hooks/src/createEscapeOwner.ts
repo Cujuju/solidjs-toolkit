@@ -1,4 +1,14 @@
-import { createEffect, createMemo, onCleanup, type Accessor } from 'solid-js';
+import {
+  createComponent,
+  createContext,
+  createEffect,
+  createMemo,
+  onCleanup,
+  useContext,
+  type Accessor,
+  type Context,
+  type JSX,
+} from 'solid-js';
 import { delegateEvents } from 'solid-js/web';
 
 /**
@@ -9,6 +19,9 @@ import { delegateEvents } from 'solid-js/web';
 
 // Survives HMR: a surface never disposed across a reload keeps its owner on top until a full reload.
 export const ESCAPE_OWNERS_KEY = Symbol.for('@cujuju/solidjs-toolkit/escape-owners');
+
+/** The opener context, shared by `Symbol.for` so a scope from one module copy reaches another. */
+const OPENER_CONTEXT_KEY = Symbol.for('@cujuju/solidjs-toolkit/escape-owner-opener');
 
 /** Per-node hook state, keyed by `Symbol.for` so every module copy shares one hook per node. */
 const ROOT_HOOK_KEY = Symbol.for('@cujuju/solidjs-toolkit/escape-owner-root-hook');
@@ -40,6 +53,8 @@ interface EscapeOwnerEntry {
   hooked: Set<HookableNode>;
   /** Skipped by other entries' `isTop` — see `CreateEscapeOwnerOptions.transparent`. */
   transparent?: boolean;
+  /** The surface this one was created inside (its `Scope`), if any. */
+  opener?: EscapeOwnerEntry;
 }
 
 interface EscapeOwnerRegistry {
@@ -55,6 +70,10 @@ interface EscapeOwnerRegistry {
 const registry: EscapeOwnerRegistry = ((
   globalThis as unknown as Record<symbol, EscapeOwnerRegistry | undefined>
 )[ESCAPE_OWNERS_KEY] ??= { stack: [], listener: null, bubbleListener: null, dismissing: 0 });
+
+const OpenerContext: Context<EscapeOwnerEntry | undefined> = ((
+  globalThis as unknown as Record<symbol, Context<EscapeOwnerEntry | undefined> | undefined>
+)[OPENER_CONTEXT_KEY] ??= createContext<EscapeOwnerEntry | undefined>());
 
 function startListening(): void {
   if (registry.listener || typeof window === 'undefined') return;
@@ -222,10 +241,12 @@ export interface CreateEscapeOwnerReturn {
   /** No non-transparent open surface is above this one — gate other document-level keys on it. */
   isTop: () => boolean;
   /**
-   * A surface opened above this one owns `target`, e.g. a portalled picker opened from inside it.
+   * An open surface opened from this one (created inside its `Scope`, at any depth) owns `target`.
    * Outside-press dismissal must skip such presses: they are inside a nested layer.
    */
   ownsAbove: (target: Node | null) => boolean;
+  /** Wrap this surface's content: escape owners created inside count as opened from it. */
+  Scope: (props: { children?: JSX.Element }) => JSX.Element;
 }
 
 /**
@@ -238,6 +259,7 @@ export function createEscapeOwner(options: CreateEscapeOwnerOptions): CreateEsca
     owns: () => options.owns?.() ?? [],
     hooked: new Set(),
     transparent: options.transparent ?? false,
+    opener: useContext(OpenerContext),
   };
   // Deduped: a re-run while still open would release and re-push, moving the entry to the top.
   const isOpen = createMemo(() => !!options.open());
@@ -249,14 +271,32 @@ export function createEscapeOwner(options: CreateEscapeOwnerOptions): CreateEsca
   });
   onCleanup(() => release(entry));
 
-  return { isTop: () => isTopOwner(entry), ownsAbove: (target) => ownedAbove(entry, target) };
+  return {
+    isTop: () => isTopOwner(entry),
+    ownsAbove: (target) => ownedAbove(entry, target),
+    Scope: (props) =>
+      createComponent(OpenerContext.Provider, {
+        value: entry,
+        get children() {
+          return props.children;
+        },
+      }),
+  };
 }
 
-/** An open entry stacked above `entry` owns `target`. */
+/** `entry` was opened from `ancestor`, directly or through surfaces between them. */
+function openedFrom(entry: EscapeOwnerEntry, ancestor: EscapeOwnerEntry): boolean {
+  for (let at = entry.opener; at; at = at.opener) if (at === ancestor) return true;
+  return false;
+}
+
+/** An open entry above `entry`, opened from it, owns `target`. Stack order alone is not nesting. */
 function ownedAbove(entry: EscapeOwnerEntry, target: Node | null): boolean {
   const at = registry.stack.lastIndexOf(entry);
   if (at < 0) return false;
-  return registry.stack.slice(at + 1).some((above) => ownedRootOf(above, target) !== null);
+  return registry.stack
+    .slice(at + 1)
+    .some((above) => openedFrom(above, entry) && ownedRootOf(above, target) !== null);
 }
 
 /** No opaque entry sits above `entry`. An entry without the field (older copy) is opaque. */
