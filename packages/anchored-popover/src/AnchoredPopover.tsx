@@ -170,7 +170,7 @@ export default function AnchoredPopover(props: AnchoredPopoverProps): JSX.Elemen
   });
 
   // Outside-click dismiss on document pointerdown. Excludes the panel, the anchor, the
-  // horizontalAnchor, surfaces stacked above this one (a picker it opened), and anything the
+  // horizontalAnchor, open surfaces created inside the panel (a picker it opened), and anything the
   // consumer's `shouldSuppressDismiss` predicate accepts.
   const onPointerDown = (e: Event): void => {
     if (!props.open()) return;
@@ -301,7 +301,9 @@ export default function AnchoredPopover(props: AnchoredPopoverProps): JSX.Elemen
           aria-label={props['aria-label']}
           id={props.id}
         >
-          <ShownContext.Provider value={shown}>{props.children}</ShownContext.Provider>
+          <ShownContext.Provider value={shown}>
+            <escapeOwner.Scope>{props.children}</escapeOwner.Scope>
+          </ShownContext.Provider>
         </div>
       </div>
     </Portal>

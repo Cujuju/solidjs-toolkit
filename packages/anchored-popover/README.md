@@ -98,9 +98,11 @@ a side panel that lives inside an outer flyout), wire the relationship:
 surfaces — when the user clicks something logically owned by another popover
 but Portal'd elsewhere in the DOM tree.
 
-A press inside a surface stacked above this one on the shared Escape stack
-(`createEscapeOwner` in `@cujuju/solidjs-hooks`) never dismisses it: a picker
-opened from the panel needs no `shouldSuppressDismiss` once it is on the stack.
+A press inside a surface opened from the panel never dismisses it: a picker
+rendered in the panel's content that registers on the shared Escape stack
+(`createEscapeOwner` in `@cujuju/solidjs-hooks`) needs no `shouldSuppressDismiss`,
+even when it portals elsewhere. A press in an unrelated surface that opened later
+still dismisses.
 
 ## Scrolling
 

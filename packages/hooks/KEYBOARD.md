@@ -63,9 +63,17 @@ top: the key is still consumed, `isTop()` stays true, and the next Escape asks a
 a consumer that refuses forever makes Escape a no-op for every layer below it — that is the
 consumer's bug, not the stack's.
 
-`ownsAbove(target)` is true when an open entry stacked above this one owns `target`. Outside-press
-dismissal uses it: a press in a surface opened from this one (a portalled picker on the stack) is
-inside a nested layer, not outside.
+`ownsAbove(target)` is true when an open entry **opened from this one** owns `target`. Outside-press
+dismissal uses it: a press in a surface opened from this one (a portalled picker) is inside a
+nested layer, not outside. A surface counts as opened from this one when its owner is created
+inside this owner's `Scope`, at any depth. Stack order alone is not nesting: a sibling surface
+opened later is still outside.
+
+```tsx
+const owner = createEscapeOwner({ open, onDismiss, owns: () => [panelEl] });
+// Pickers rendered in the content (portalled or not) become nested layers of this surface.
+<owner.Scope>{props.children}</owner.Scope>;
+```
 
 `isEscapeDismissing()` is true while a dismissal is running, including any refocus it causes
 synchronously. The window is **synchronous only**: a refocus deferred to a microtask or frame
