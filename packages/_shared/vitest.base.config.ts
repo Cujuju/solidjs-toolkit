@@ -15,6 +15,11 @@ const DEFAULT_TEST_INCLUDE = ['src/__tests__/**/*.test.{ts,tsx}'];
 const CONTRACT_TEST_INCLUDE = ['../_shared/contracts/*.test.ts'];
 // Server-render tests run in their own project: compiled for SSR, against solid-js's server build, in node.
 const SSR_TEST_INCLUDE = ['src/__tests__/**/*.ssr.test.{ts,tsx}'];
+// Node 25+ defines a `localStorage` global (undefined without --localstorage-file); Vitest then skips
+// installing jsdom's. Disable Node's where the flag exists (22.4+); older Node has no such global.
+const NODE_WEBSTORAGE_OFF = process.allowedNodeEnvironmentFlags.has('--experimental-webstorage')
+  ? ['--no-experimental-webstorage']
+  : [];
 
 export function libTest(packageDir: string, overrides: LibTestConfig = {}): LibTestConfig {
   // No HMR: Vitest runs Vite as a dev server, and Vitest 4 cannot load the `/@solid-refresh` runtime HMR injects.
@@ -32,6 +37,7 @@ export function libTest(packageDir: string, overrides: LibTestConfig = {}): LibT
       // Vitest stubs stylesheets as empty by default; CSS-contract tests need the real text.
       css: true,
       name: 'dom',
+      execArgv: NODE_WEBSTORAGE_OFF,
       include: [...include, ...CONTRACT_TEST_INCLUDE],
       exclude: SSR_TEST_INCLUDE,
       env: { PACKAGE_DIR: packageDir },
@@ -49,7 +55,7 @@ export function libTest(packageDir: string, overrides: LibTestConfig = {}): LibT
     root: packageDir,
     // `ssr: true` also makes client output hydratable, so it stays out of the dom project.
     plugins: [solid({ ssr: true, hot: false })],
-    test: { name: 'ssr', environment: 'node', include: SSR_TEST_INCLUDE },
+    test: { name: 'ssr', environment: 'node', include: SSR_TEST_INCLUDE, execArgv: NODE_WEBSTORAGE_OFF },
   };
   return { test: { projects: [dom, ssr] } };
 }
