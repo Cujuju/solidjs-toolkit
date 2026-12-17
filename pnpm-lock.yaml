@@ -260,6 +260,15 @@ importers:
         specifier: ^4.1.12
         version: 4.1.12(@types/node@26.6.5)(happy-dom@21.0.4)(jsdom@26.1.0(supports-color@8.1.1))(vite@7.3.7(@types/node@26.6.5))
 
+  packages/electron-demo-screenshots:
+    devDependencies:
+      '@types/node':
+        specifier: ^24.0.0
+        version: 24.19.2
+      vitest:
+        specifier: ^4.1.12
+        version: 4.1.12(@types/node@24.19.2)(happy-dom@21.0.4)(jsdom@29.1.0)(vite@7.3.7(@types/node@24.19.2))
+
   packages/electron-notices:
     devDependencies:
       '@solidjs/testing-library':
