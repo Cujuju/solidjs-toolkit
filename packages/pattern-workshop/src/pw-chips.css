@@ -1,0 +1,52 @@
+.pw-chips-terms {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--pw-space-2);
+  padding: var(--pw-space-2) var(--pw-space-3);
+  border: var(--pw-border-w) solid var(--pw-border-subtle);
+  border-radius: var(--pw-radius-sm);
+  background: var(--pw-surface-1);
+}
+
+.pw-chips-terms:focus-within {
+  border-color: var(--pw-chip);
+}
+
+.pw-chips-term {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--pw-space-2);
+  padding: 0 var(--pw-space-2) 0 var(--pw-space-3);
+  border-radius: var(--pw-radius-pill);
+  background: color-mix(in srgb, var(--pw-chip) var(--pw-chip-mix), transparent);
+  color: var(--pw-text-1);
+  font-size: var(--pw-text-xs);
+  line-height: var(--pw-badge-line-h);
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.pw-chips-term-label {
+  min-height: var(--pw-badge-line-h);
+  align-content: center;
+  text-box: trim-both ex alphabetic;
+}
+
+.pw-chips-term-remove {
+  display: flex;
+  color: var(--pw-text-muted);
+  line-height: var(--pw-leading-none);
+}
+
+.pw-chips-term-remove:hover {
+  color: var(--pw-text-1);
+}
+
+.pw-chips-term-input {
+  flex: 1 1 auto;
+  min-width: var(--pw-space-8);
+  border: 0;
+  background: transparent;
+  outline: none;
+}

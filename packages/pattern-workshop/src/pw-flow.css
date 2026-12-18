@@ -1,0 +1,118 @@
+.pw-flow-scroll .pw-flow-piece span {
+  display: flex;
+  align-items: center;
+  gap: var(--pw-space-2);
+}
+.pw-flow-scroll .pw-flow-piece b {
+  align-self: flex-start;
+}
+.pw-flow-scroll .pw-flow-syntax [data-token] {
+  max-width: var(--pw-workshop-token);
+}
+.pw-flow-scroll .pw-flow-syntax button:hover {
+  color: var(--pw-text-1);
+}
+.pw-flow-scroll {
+  overflow-x: auto;
+  padding: var(--pw-space-4) 0;
+}
+.pw-flow-chart {
+  width: max-content;
+  min-width: 100%;
+}
+.pw-flow-lane,
+.pw-flow-syntax {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 0 var(--pw-space-3);
+}
+.pw-flow-lane {
+  gap: var(--pw-space-4);
+}
+.pw-flow-scroll .pw-flow-piece,
+.pw-flow-scroll [data-token] {
+  background: color-mix(in srgb, var(--_pw-piece) 10%, var(--pw-surface-0));
+  color: var(--_pw-piece);
+  border-radius: var(--pw-radius-lg);
+}
+.pw-flow-scroll .pw-flow-lane .pw-flow-piece,
+.pw-flow-scroll .pw-flow-connector {
+  display: flex;
+}
+.pw-flow-scroll .pw-flow-connector:hover {
+  color: var(--pw-link-hover);
+}
+.pw-flow-scroll .pw-flow-lane .pw-flow-piece {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--pw-space-1);
+  padding: var(--pw-space-4) var(--pw-space-6);
+  border: var(--pw-border-w) solid color-mix(in srgb, var(--_pw-piece) 35%, transparent);
+  border-bottom: var(--pw-space-1) solid var(--_pw-piece);
+  cursor: grab;
+}
+.pw-flow-piece b,
+.pw-flow-piece span,
+.pw-flow-syntax button {
+  max-width: var(--pw-workshop-limit);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pw-flow-piece b {
+  font-size: var(--pw-text-lg);
+  color: var(--pw-text-1);
+}
+.pw-flow-piece span svg {
+  vertical-align: middle;
+}
+.pw-flow-scroll .pw-flow-connector {
+  border-radius: var(--pw-radius-full);
+  background: var(--pw-surface-3);
+  padding: var(--pw-space-3);
+  border: var(--pw-border-w) solid var(--pw-border-strong);
+}
+.pw-flow-scroll .pw-flow-piece[data-current='true'],
+.pw-flow-scroll [data-hover='true'] {
+  outline: var(--pw-border-w) solid var(--_pw-piece);
+  outline-offset: var(--pw-space-1);
+}
+.pw-flow-ribbons {
+  width: 100%;
+  height: var(--pw-workshop-flow);
+  display: block;
+  pointer-events: none;
+}
+.pw-flow-ribbons path {
+  stroke: color-mix(in srgb, var(--_pw-piece) 40%, transparent);
+  fill: color-mix(in srgb, var(--_pw-piece) 8%, transparent);
+}
+.pw-flow-ribbons path + path {
+  fill: none;
+  stroke: var(--_pw-piece);
+  stroke-dasharray: var(--pw-space-1) var(--pw-space-2);
+}
+.pw-flow-ribbons [data-current='true'] path:first-child,
+.pw-flow-scroll [data-token][data-current='true'] {
+  fill: color-mix(in srgb, var(--_pw-piece) 19%, transparent);
+  background: color-mix(in srgb, var(--_pw-piece) 18%, transparent);
+}
+.pw-flow-syntax,
+.pw-flow-syntax button {
+  font-family: var(--pw-font-mono);
+  font-size: var(--pw-text-base);
+}
+.pw-flow-syntax {
+  color: var(--pw-text-muted);
+}
+.pw-flow-scroll .pw-flow-syntax button {
+  display: block;
+  padding: var(--pw-space-2);
+}
+.pw-flow-scroll .pw-flow-syntax [data-token] {
+  /* Draw the ribbon edge inside the badge so it cannot offset the text from the adjacent regex. */
+  padding-block: calc(var(--pw-space-2) + var(--pw-border-w));
+  box-shadow: inset 0 var(--pw-space-1) var(--_pw-piece);
+  font-weight: var(--pw-weight-semibold);
+}

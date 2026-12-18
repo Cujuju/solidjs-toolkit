@@ -17,6 +17,7 @@ Monorepo for Cujuju's SolidJS UI primitives. Each package publishes to npm under
 | [`@cujuju/solidjs-context-menu`](packages/context-menu) | Cursor-positioned context menu — nested submenus, slider / button-row / checkbox entries, viewport clamping, top-layer popover; caller-driven open state — `ContextMenu`. |
 | [`@cujuju/solidjs-select-flyout`](packages/select-flyout) | Keyboard-accessible `<select>` replacement — roving focus, type-ahead, ARIA combobox/listbox, rendered through an anchored glass-menu panel so `backdrop-filter` applies — `Flyout`. |
 | [`@cujuju/solidjs-seg-buttons`](packages/seg-buttons) | Segmented button group — `SegGroup`, `SegButton`. |
+| [`@cujuju/solidjs-pattern-workshop`](packages/pattern-workshop) | Guided pattern builder, regex editor, live examples and a standalone matching engine. |
 | [`@cujuju/solidjs-pill-toggle`](packages/pill-toggle) | iOS-style pill toggle — `PillToggle`. |
 | [`@cujuju/solidjs-pill-number-picker`](packages/pill-number-picker) | Pill-shaped numeric input — `PillNumberPicker`. |
 | [`@cujuju/solidjs-pill-date-picker`](packages/pill-date-picker) | Compact expiration / DTE picker — collapsed pill with a hover DTE tooltip over a portalled pop-out ladder of caller-supplied dates — `PillDatePicker`. |

@@ -1,4 +1,4 @@
-import { For, Show, createSignal, onCleanup, type Component, type JSX } from 'solid-js';
+import { For, Show, createSignal, lazy, onCleanup, type Component, type JSX } from 'solid-js';
 
 import { AlertDialogPage } from './pages/AlertDialogPage';
 import { AnchoredPopoverPage } from './pages/AnchoredPopoverPage';
@@ -26,6 +26,8 @@ import { ElectronDemoScreenshotsPage } from './pages/ElectronDemoScreenshotsPage
 import { ElectronUpdatesPage } from './pages/ElectronUpdatesPage';
 import { ElectronNoticesPage } from './pages/ElectronNoticesPage';
 
+const PatternWorkshopPage = lazy(() => import('./pages/PatternWorkshopPage'));
+
 /**
  * Playground — the live harness. Aimed at what a unit test cannot show: how a control behaves
  * inside HOSTILE ancestors, at shipping density. Packages load FROM SOURCE via the `solid`
@@ -47,6 +49,7 @@ const PAGES: [Page, ...Page[]] = [
   // playground mock to packages/accordion-dock on 2026-07-26.
   { id: 'accordion-dock', blurb: 'pinnable dock', component: AccordionDockPage },
   { id: 'tiling-window-manager', blurb: 'split-pane tiles', component: TilingWindowManagerPage },
+  { id: 'pattern-workshop', blurb: 'guided regex editor', component: PatternWorkshopPage },
   { id: 'pill-date-picker', blurb: 'expiration + DTE', component: PillDatePickerPage },
   { id: 'pill-number-picker', blurb: 'stepper', component: PillNumberPickerPage },
   { id: 'anchored-popover', blurb: 'placement primitive', component: AnchoredPopoverPage },
