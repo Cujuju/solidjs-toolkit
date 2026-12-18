@@ -27,6 +27,7 @@
     "@cujuju/solidjs-hold-action": "workspace:*",
     "@cujuju/solidjs-hooks": "workspace:*",
     "@cujuju/solidjs-kv-tooltip": "workspace:*",
+    "@cujuju/solidjs-pattern-workshop": "workspace:*",
     "@cujuju/solidjs-pill-date-picker": "workspace:*",
     "@cujuju/solidjs-pill-number-picker": "workspace:*",
     "@cujuju/solidjs-pill-toggle": "workspace:*",

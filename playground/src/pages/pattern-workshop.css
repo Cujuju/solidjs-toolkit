@@ -1,0 +1,32 @@
+.workshop-demo {
+  max-width: 760px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  --pw-max-height: calc(100dvh - 86px);
+}
+.workshop-demo[data-narrow='true'] { max-width: 340px; }
+.workshop-demo-bar { display: flex; justify-content: space-between; flex-wrap: wrap; }
+.workshop-demo > label { display: grid; gap: 6px; }
+.workshop-demo > button,
+.workshop-demo > label input {
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--text);
+  padding: 8px 12px;
+}
+.workshop-demo > button { cursor: pointer; align-self: start; }
+@media (width < 640px) {
+  .shell:has(.workshop-demo) .nav {
+    position: static;
+    display: flex;
+    width: auto;
+    padding: 0;
+    white-space: nowrap;
+    overflow-x: auto;
+  }
+  .shell:has(.workshop-demo) .nav h1 { display: none; }
+  .page:has(.workshop-demo) { margin-left: 0; padding: 8px; }
+  .workshop-demo { --pw-max-height: calc(100dvh - 104px); }
+}

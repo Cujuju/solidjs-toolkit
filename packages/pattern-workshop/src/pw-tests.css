@@ -1,0 +1,55 @@
+.pw-tests {
+  display: flex;
+  flex-direction: column;
+  container-type: inline-size;
+}
+.pw-tests > button {
+  align-self: flex-start;
+  margin-top: var(--pw-space-3);
+}
+.pw-tests-test {
+  display: grid;
+  grid-template-columns: var(--pw-workshop-expected) minmax(0, 1fr) auto auto;
+  gap: var(--pw-space-2) var(--pw-space-4);
+  align-items: center;
+  padding-block: var(--pw-space-3);
+  border-bottom: var(--pw-border-w) solid var(--pw-border-subtle);
+}
+/* When the two labels crowd out the message, give it the next line. */
+@container (width < 34em) {
+  .pw-tests-test {
+    grid-template-columns: 1fr auto auto;
+  }
+  .pw-tests-sample,
+  .pw-tests-test textarea {
+    grid-area: 2 / 1 / 3 / -1;
+  }
+}
+.pw-tests-test,
+.pw-tests span {
+  font-size: var(--pw-text-xs);
+}
+.pw-tests .pw-tests-test .pw-tests-sample {
+  display: block;
+  text-align: left;
+  font-size: var(--pw-text-base);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  cursor: text;
+}
+
+.pw-tests [data-ok] {
+  color: var(--pw-warning);
+}
+.pw-tests [data-ok='true'] {
+  color: var(--pw-success);
+}
+.pw-tests i {
+  display: inline-block;
+  vertical-align: middle;
+  background: currentColor;
+  width: var(--pw-space-6);
+  height: var(--pw-space-2);
+  border-radius: var(--pw-radius-pill);
+  margin-right: var(--pw-space-1);
+}

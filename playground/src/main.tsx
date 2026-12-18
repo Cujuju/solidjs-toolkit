@@ -19,6 +19,7 @@ import '@cujuju/solidjs-glass/glass.css';
 import '@cujuju/solidjs-glass/menu-tint.css';
 import '@cujuju/solidjs-glass-menu/styles.css';
 import '@cujuju/solidjs-kv-tooltip/styles.css';
+import '@cujuju/solidjs-pattern-workshop/styles.css';
 import '@cujuju/solidjs-pill-date-picker/styles.css';
 import '@cujuju/solidjs-pill-number-picker/styles.css';
 import '@cujuju/solidjs-tiling-window-manager/styles.css';

@@ -1,0 +1,118 @@
+.pw-builder,
+.pw-builder-tester {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pw-space-4);
+  min-width: 0;
+}
+
+.pw-builder {
+  container-type: inline-size;
+}
+
+/* Sized like the rule page's other field hints. */
+.pw-builder .pw-hint {
+  margin: 0;
+  font-size: var(--pw-text-2xs);
+  line-height: var(--pw-leading-relaxed);
+}
+
+.pw-builder-tester {
+  padding-top: var(--pw-space-4);
+  border-top: var(--pw-border-w) solid var(--pw-border-faint);
+}
+
+.pw-builder-input {
+  width: 100%;
+  font-family: var(--pw-font-sans);
+  font-size: var(--pw-text-sm);
+}
+
+.pw-builder-code {
+  font-family: var(--pw-font-mono);
+}
+
+.pw-builder-code {
+  display: block;
+  padding: var(--pw-space-2) var(--pw-space-3);
+  border-radius: var(--pw-radius-sm);
+  background: var(--pw-surface-1);
+  color: var(--pw-text-2);
+  font-size: var(--pw-text-xs);
+  overflow-wrap: anywhere;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.pw-builder-link-button {
+  align-self: flex-start;
+  color: var(--pw-link);
+  font-size: var(--pw-text-xs);
+}
+
+.pw-builder-link-button:hover {
+  color: var(--pw-link-hover);
+}
+
+.pw-builder-methods {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--pw-space-2);
+  padding: var(--pw-space-2);
+  border: var(--pw-border-w) solid var(--pw-border);
+  border-radius: var(--pw-radius-lg);
+  background: var(--pw-surface-0);
+}
+
+.pw-builder-methods button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: auto;
+  gap: var(--pw-space-3);
+  padding: var(--pw-space-3) var(--pw-space-4);
+  color: var(--pw-text-2);
+  border-radius: var(--pw-radius-md);
+  font-size: var(--pw-text-xs);
+}
+.pw-builder-methods button:hover, .pw-builder-methods button[aria-pressed=true] {
+  background: var(--pw-surface-4);
+  color: var(--pw-text-1);
+}
+.pw-builder-methods svg { color: var(--pw-accent); }
+
+/* Keep both editing modes together when the four labels cannot share one row. */
+@container (width < 31em) {
+  .pw-builder-methods {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .pw-builder-methods button {
+    padding-inline: var(--pw-space-2);
+  }
+}
+
+/* Sample text with each match marked in the section colour. */
+@supports (text-box: trim-both cap alphabetic) {
+  /* Centre the paint between the uppercase and lowercase midpoints. Inline padding leaves the baseline and wrapping intact. */
+  .pw-workshop mark,
+  .pw-builder-hit {
+    text-box: trim-both cap alphabetic;
+    padding-block: calc(var(--pw-space-2) - (1cap - 1ex) / 4) calc(var(--pw-space-2) + (1cap - 1ex) / 4);
+  }
+}
+
+.pw-builder-sample {
+  color: var(--pw-text-2);
+  font-size: var(--pw-text-md);
+  line-height: var(--pw-leading-normal);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.pw-builder-hit {
+  border-radius: var(--pw-radius-sm);
+  background: color-mix(in srgb, var(--pw-chip) var(--pw-chip-mix), transparent);
+  color: var(--pw-text-1);
+}

@@ -1,0 +1,95 @@
+@layer cujuju-defaults {
+  :root {
+    --pw-width: 760px;
+    --pw-max-height: calc(100dvh - 28px);
+    --pw-scheme: dark;
+    --pw-heading-height: 36px;
+    --pw-accent: #f0b34a;
+    --pw-accent-2: #b5d17a;
+    --pw-accent-hover: #f5c26a;
+    --pw-badge-line-h: 16px;
+    --pw-border: #262d3b;
+    --pw-border-faint: #181d27;
+    --pw-border-strong: #3a4356;
+    --pw-border-subtle: #1f2531;
+    --pw-border-w: 1px;
+    --pw-btn-h: 28px;
+    --pw-btn-h-lg: var(--pw-btn-h);
+    --pw-btn-h-sm: 24px;
+    --pw-chip: #a9d86e;
+    --pw-chip-mix: 20%;
+    --pw-danger: #f0a0a0;
+    --pw-focus-ring-width: 1px;
+    --pw-font-mono: 'JetBrains Mono', 'Cascadia Mono', Consolas, monospace;
+    --pw-font-sans: 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif;
+    --pw-info: #6cc7e6;
+    --pw-leading-none: 1;
+    --pw-leading-normal: 1.45;
+    --pw-leading-relaxed: 1.5;
+    --pw-link: var(--pw-info);
+    --pw-link-hover: #9ddcf0;
+    --pw-panel-pad-x: var(--pw-space-7);
+    --pw-radius-full: 50%;
+    --pw-radius-lg: 6px;
+    --pw-radius-md: 4px;
+    --pw-radius-pill: 999px;
+    --pw-radius-sm: 3px;
+    --pw-radius-xs: 2px;
+    --pw-space-1: 2px;
+    --pw-space-2: 4px;
+    --pw-space-3: 6px;
+    --pw-space-4: 8px;
+    --pw-space-5: 10px;
+    --pw-space-6: 12px;
+    --pw-space-7: 16px;
+    --pw-space-8: 24px;
+    --pw-success: #6fce8a;
+    --pw-surface-0: #0c0f15;
+    --pw-surface-1: #10131a;
+    --pw-surface-2: #141822;
+    --pw-surface-3: #171c26;
+    --pw-surface-4: #1f2532;
+    --pw-surface-5: #2b3242;
+    --pw-surface-hover: color-mix(in srgb, var(--pw-text-1) 6%, transparent);
+    --pw-text-1: #e6e9ee;
+    --pw-text-2: #c5ccd6;
+    --pw-text-2xs: 11px;
+    --pw-text-base: 14px;
+    --pw-text-lg: 15px;
+    --pw-text-md: 13px;
+    --pw-text-muted: #98a2ae;
+    --pw-text-on-accent: #10131a;
+    --pw-text-sm: var(--pw-text-xs);
+    --pw-text-xs: 12px;
+    --pw-warning: #f59e4b;
+    --pw-weight-semibold: 600;
+    --pw-workshop-disabled: 0.5;
+    --pw-workshop-dot: 0.6px;
+    --pw-workshop-expected: 17ch;
+    --pw-workshop-flow: 36px;
+    --pw-workshop-library: 17lh;
+    --pw-workshop-limit: 20ch;
+    --pw-workshop-message: 5lh;
+    --pw-workshop-number: 9ch;
+    --pw-workshop-token: 16ch;
+    --pw-workshop-violet: #b79cff;
+  }
+}
+
+@layer cujuju-defaults {
+  .pw-workshop [data-tone] {
+    --_pw-piece: var(--pw-info);
+  }
+  .pw-workshop [data-tone='violet'] {
+    --_pw-piece: var(--pw-workshop-violet);
+  }
+  .pw-workshop [data-tone='lime'] {
+    --_pw-piece: var(--pw-accent-2);
+  }
+  .pw-workshop [data-tone='gold'] {
+    --_pw-piece: var(--pw-accent);
+  }
+  .pw-workshop [data-tone='green'] {
+    --_pw-piece: var(--pw-success);
+  }
+}
