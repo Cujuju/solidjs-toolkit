@@ -32,6 +32,7 @@ export function Inline(props: PatternWorkshopProps) {
 - `onApply(value)` receives a valid pattern. `onCancel()` requests dismissal. The host decides when to unmount.
 - `manual?: boolean` overrides the starting mode. A saved manual expression opens in regex mode. A blank guided session starts with the Word choices example.
 - Both components accept `preview?: Component<PreviewProps>`. The slot receives reactive `value` and `prepared` props for valid patterns. Put an archive search button here and keep its data, permissions, and requests in your app.
+- `PatternBuilder` accepts `tester={false}` to hide its inline **Test it**, for a host that tests the pattern together with its other conditions. The dialog keeps `preview`.
 - Both accept `meaningHint?: string` for provider setup guidance and `meaningBlocked?: string` to explain why a meaning filter cannot be applied. Set the latter if the host has no meaning provider.
 
 Highlight a word or phrase and choose **Make block**. Type an alternative and press Enter. Click a block to change its match type, set repetitions or add a lookaround. Drag blocks or use the arrows. Select the link between two blocks to edit spacing or order. **Full regex** shows the expression including message conditions. Copying it omits filters and templates.

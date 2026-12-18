@@ -177,3 +177,8 @@ it('keeps keywords, lists, and a live sample reactive in the controlled builder'
   click('Keywords');
   expect(value().pattern).toBe('news, paper');
 });
+
+it('hides the inline tester when the host tests patterns itself', () => {
+  render(() => <PatternBuilder value={{ pattern: 'news', spec: null }} onChange={() => undefined} tester={false} />);
+  expect(screen.queryByRole('button', { name: 'Test it' })).toBeNull();
+});
