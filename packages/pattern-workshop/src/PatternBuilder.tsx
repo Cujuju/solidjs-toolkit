@@ -12,6 +12,8 @@ import { RemovableChip } from './TermChips.js';
 export interface PatternBuilderProps extends PatternHost {
   value: TextMatch;
   onChange: (value: TextMatch) => void;
+  /** False hides the inline Test it, for a host that tests the pattern alongside its other conditions. Default true. */
+  tester?: boolean;
 }
 
 type Mode = 'keywords' | 'builder' | 'guided' | 'regex';
@@ -180,7 +182,7 @@ export function PatternBuilder(props: PatternBuilderProps) {
           </p>
         )}
       </Show>
-      <Show when={!props.value.workshop}>
+      <Show when={props.tester !== false && !props.value.workshop}>
         <PatternTester value={props.value} prepared={compiled().prepared} preview={props.preview} />
       </Show>
     </div>
