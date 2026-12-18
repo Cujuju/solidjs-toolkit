@@ -1,4 +1,5 @@
 import { required } from './_internal/required.js';
+import { regexLiteral } from './_internal/regexLiteral.js';
 import { Preview, type PatternHost } from './Preview.js';
 import { For, Match, Show, Switch } from 'solid-js';
 import { createWorkshopDraft } from './draft.js';
@@ -33,7 +34,7 @@ export interface PatternWorkshopProps extends PatternHost {
 
 function isManual(value: TextMatch) {
   if (value.workshop) return !!value.workshop.manual;
-  return !!value.spec || value.pattern.trim().startsWith('/');
+  return !!value.spec || !!regexLiteral(value.pattern);
 }
 
 export function PatternWorkshop(p: PatternWorkshopProps) {

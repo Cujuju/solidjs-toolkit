@@ -1,3 +1,4 @@
+import { regexLiteral } from '../_internal/regexLiteral.js';
 import type { Workshop } from './guidedPattern.js';
 // Keyword patterns: comma-separated keywords or /regex/, and the builder's structured rule compiled to one; what a
 // rule's keyword match stores and tests with.
@@ -98,14 +99,12 @@ export const isPatternSpec = (v: unknown): v is PatternSpec => {
   return !!s && list(s.anyOf) && list(s.allOf) && list(s.noneOf) && typeof s.wholeWords === 'boolean' && typeof s.matchCase === 'boolean';
 };
 
-const REGEX_PATTERN = /^\/(.+)\/([a-z]*)$/s;
 export const escapeRegex = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** Compiles /regex/flags or comma-separated whole-word/phrase keywords. Missing regex flags default to case-insensitive; invalid regex throws. */
 export function compileKeywordPattern(pattern: string): RegExp {
-  const re = REGEX_PATTERN.exec(pattern.trim());
-  // g/y dropped: a reused regex must not carry lastIndex between test() calls.
-  if (re) return new RegExp(re[1] ?? '', (re[2] || 'i').replace(/[gy]/g, ''));
+  const literal = regexLiteral(pattern);
+  if (literal) return new RegExp(literal.body, literal.flags);
   const terms = pattern
     .split(',')
     .map((t) => t.trim())
@@ -120,7 +119,4 @@ export function compileKeywordPattern(pattern: string): RegExp {
 export const keywordRegex = (pattern: string): RegExp | null => (pattern.trim() ? compileKeywordPattern(pattern) : null);
 
 /** A name for a rule matching `pattern`: the keywords, or the regex source. */
-export const patternName = (pattern: string): string => {
-  const re = REGEX_PATTERN.exec(pattern.trim());
-  return re ? re[1] ?? '' : pattern.trim();
-};
+export const patternName = (pattern: string): string => regexLiteral(pattern)?.body ?? pattern.trim();

@@ -1,4 +1,5 @@
 import { required } from './_internal/required.js';
+import { regexLiteral } from './_internal/regexLiteral.js';
 import { batch, createMemo, createSignal } from 'solid-js';
 import { guidedSource, textOf, workshop, workshopRegex, type Block, type Workshop } from './engine/guidedPattern.js';
 import { prepareCompiled } from './engine/patternMatch.js';
@@ -22,7 +23,10 @@ type Draft = {
 function start(value: TextMatch, manual: boolean): Draft {
   const s = value.workshop ? { ...value.workshop } : workshop();
   if (!value.workshop && (value.spec || value.pattern.trim())) {
-    if (manual || value.spec || value.pattern.trim().startsWith('/')) {
+    const literal = !value.spec && regexLiteral(value.pattern);
+    if (literal) {
+      s.manual = literal;
+    } else if (manual || value.spec) {
       let re: RegExp;
       try {
         re = compileKeywordPattern(textPattern(value));

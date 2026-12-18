@@ -14,7 +14,9 @@ export function Editor() {
 }
 ```
 
-`PatternBuilder` is controlled. Keywords and word lists call `onChange` during editing, including incomplete input. Validate with `prepareText` before saving. **Build a pattern** and **Edit regex** open a native dialog. **Use pattern** commits a valid draft. Cancel, close and Escape discard the dialog edits.
+`PatternBuilder` is controlled. Keywords and word lists call `onChange` during editing, including incomplete input. Update `value` synchronously so the field keeps focus while typing slash-delimited text. Debounce persistence separately and validate with `prepareText` before saving.
+
+**Build a pattern** and **Edit regex** open a native dialog. **Use pattern** commits a valid draft. Cancel, close and Escape discard the dialog edits.
 
 ## Embed the workshop
 
@@ -62,6 +64,8 @@ Persist the complete `TextMatch` as JSON. Its shape is `{ pattern: string, spec:
 - A null reason and non-null `intent` require a host meaning check before accepting. The engine makes no network calls. `alert` contains interpolated text when a template is configured. The host owns delivery.
 - `catalog` and `links` describe match types and connections. `block`, `workshop`, `makeChoice`, `splitWords`, `detect`, `merge`, `ungroup`, `split`, `reorder` and `replaceText` support programmatic editing. Selection offsets use UTF-16, as in a textarea.
 - `buildPattern` compiles a `PatternSpec` with any/all/none lists and word wildcards. `compileKeywordPattern` handles comma-separated terms or slash-delimited regex. `matchRanges` returns nonempty highlight ranges. `templates` and `preset(index)` supply worked examples.
+- `isPatternSpec` checks the shape of a saved list. `keywordRegex` returns null for blank input. `patternName` strips regex delimiters and flags for display. Use **Word lists** to match slash-delimited text literally.
+- Manual expressions such as `.*` can match empty text. Guided patterns must require text.
 
 Use a modern JavaScript runtime with Unicode properties, lookbehind and match indices. Uppercase, lowercase and custom character sets also require scoped regex modifiers. Regex evaluation is synchronous. Complex manual or additional expressions may take a long time on large inputs. Use trusted patterns and bounded examples.
 

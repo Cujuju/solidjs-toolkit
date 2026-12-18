@@ -1,9 +1,10 @@
 import type { PatternHost } from './Preview.js';
 import { prepareText, type PreparedText } from './engine.js';
-import { For, Match, Show, Switch, createMemo, createSignal, onMount, onCleanup } from 'solid-js';
+import { For, Match, Show, Switch, batch, createMemo, createSignal, onMount, onCleanup } from 'solid-js';
 import { Icon } from './Icon.js';
 import { EMPTY_PATTERN_SPEC, buildPattern, specProblem, textPatternOrEmpty, type PatternSpec, type TextMatch } from './engine/keywordPattern.js';
 import { errorText } from './_internal/dom.js';
+import { regexLiteral } from './_internal/regexLiteral.js';
 import { PatternWorkshop, type PatternWorkshopProps } from './Workshop.js';
 import { PatternTester } from './PatternTester.js';
 import { RemovableChip } from './TermChips.js';
@@ -34,16 +35,18 @@ function EditorDialog(props: PatternWorkshopProps) {
 }
 
 export function PatternBuilder(props: PatternBuilderProps) {
-  const mode = (): Mode =>
-    props.value.workshop
-      ? props.value.workshop.manual
-        ? 'regex'
-        : 'guided'
-      : props.value.spec
-        ? 'builder'
-        : /^\/.+\/[a-z]*$/s.test(props.value.pattern.trim())
-          ? 'regex'
-          : 'keywords';
+  // Recognize controlled input echoes by text, including hosts that clone the value.
+  const [keywordDraft, setKeywordDraft] = createSignal<string>();
+  const mode = (): Mode => {
+    const { workshop, spec, pattern } = props.value;
+    if (workshop) return workshop.manual ? 'regex' : 'guided';
+    if (spec) return 'builder';
+    return keywordDraft() === pattern || !regexLiteral(pattern) ? 'keywords' : 'regex';
+  };
+  const editKeywords = (pattern: string) => batch(() => {
+    setKeywordDraft(pattern);
+    props.onChange({ spec: null, pattern });
+  });
   const [editing, setEditing] = createSignal<'guided' | 'regex' | null>(null);
   const drafts = new Map<Mode, TextMatch>();
   const spec = (): PatternSpec => props.value.spec ?? EMPTY_PATTERN_SPEC;
@@ -73,6 +76,10 @@ export function PatternBuilder(props: PatternBuilderProps) {
     props.onChange({ spec: next, pattern: specProblem(next) ? '' : buildPattern(next) });
   };
   const switchMode = (next: Mode) => {
+    if (next === 'keywords' && !props.value.workshop && !props.value.spec) {
+      setKeywordDraft(props.value.pattern);
+      return;
+    }
     drafts.set(mode(), props.value);
     if (next === 'guided' || next === 'regex') {
       setEditing(next);
@@ -84,7 +91,7 @@ export function PatternBuilder(props: PatternBuilderProps) {
       props.onChange(existing);
       return;
     }
-    if (next === 'keywords') props.onChange({ spec: null, pattern: spec().anyOf.join(', ') });
+    if (next === 'keywords') editKeywords(spec().anyOf.join(', '));
     else setSpec({ anyOf: mode() === 'keywords' ? splitKeywords(props.value.pattern) : [] });
   };
 
@@ -132,7 +139,7 @@ export function PatternBuilder(props: PatternBuilderProps) {
             aria-label="Keywords"
             placeholder="restock, group buy, gb"
             value={props.value.pattern}
-            onInput={(e) => props.onChange({ spec: null, pattern: e.currentTarget.value })}
+            onInput={(e) => editKeywords(e.currentTarget.value)}
           />
           <p class="pw-hint">Comma-separated whole words, any case.</p>
         </Match>

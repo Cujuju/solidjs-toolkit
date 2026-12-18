@@ -74,6 +74,13 @@ export function Manual(p: {
             />
           )}
         </For>
+        <For each={[...new Set(p.value.flags.replace(/[iums]/g, ''))]}>
+          {(flag) => (
+            <Button plain onClick={() => p.change({ ...p.value, flags: p.value.flags.replaceAll(flag, '') })}>
+              Remove flag {flag}
+            </Button>
+          )}
+        </For>
         <Button plain icon="refresh" disabled={!p.hasGuided} onClick={p.reload}>
           Use guided version
         </Button>

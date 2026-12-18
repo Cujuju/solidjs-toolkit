@@ -1,10 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import { EMPTY_PATTERN_SPEC, buildPattern, matchRanges, specProblem, type PatternSpec } from '../engine.js';
-import { compileKeywordPattern, textPattern, textPatternOrEmpty } from '../engine.js';
+import { compileKeywordPattern, isPatternSpec, keywordRegex, patternName, textPattern, textPatternOrEmpty } from '../engine.js';
 import { defined } from '../../../_shared/testing.js';
 
 const spec = (p: Partial<PatternSpec>): PatternSpec => ({ ...EMPTY_PATTERN_SPEC, ...p });
 const matcher = (p: Partial<PatternSpec>): RegExp => compileKeywordPattern(buildPattern(spec(p)));
+
+it('checks saved list shapes and derives labels and optional matchers', () => {
+  expect(isPatternSpec(spec({ anyOf: ['sale'] }))).toBe(true);
+  expect(isPatternSpec({ ...EMPTY_PATTERN_SPEC, noneOf: [1] })).toBe(false);
+  expect(patternName(' /a.b/gi ')).toBe('a.b');
+  expect(patternName('  sale ')).toBe('sale');
+  expect(keywordRegex(' ')).toBeNull();
+  expect(keywordRegex('/sale/gy')?.flags).toBe('');
+  expect(keywordRegex('/sale/')?.test('SALE')).toBe(true);
+});
 
 describe('regex builder', () => {
   const gb = matcher({ anyOf: ['gb', 'group buy'], allOf: ['keyboard'], noneOf: ['sold out'] });

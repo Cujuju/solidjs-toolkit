@@ -127,6 +127,41 @@ describe('workshop', () => {
   });
 });
 
+it('keeps slash-delimited input mounted and restores the keyword draft across modes', () => {
+  const [value, setValue] = createSignal<TextMatch>(empty);
+  render(() => <PatternBuilder value={value()} onChange={(next) => setValue({ ...next })} />);
+  const field = screen.getByLabelText('Keywords');
+  field.focus();
+  input('Keywords', '/r/');
+  expect(document.activeElement).toBe(field);
+  input('Keywords', '/r/mk');
+  expect(document.activeElement).toBe(field);
+  click('Word lists');
+  expect(value().spec?.anyOf).toEqual(['/r/mk']);
+  click('Keywords');
+  expect(screen.getByLabelText<HTMLInputElement>('Keywords').value).toBe('/r/mk');
+  setValue({ pattern: '/new/i', spec: null });
+  expect(screen.queryByLabelText('Keywords')).toBeNull();
+  click('Keywords');
+  expect(screen.getByLabelText<HTMLInputElement>('Keywords').value).toBe('/new/i');
+});
+
+it('lets an invalid flag be removed while keeping valid flags', () => {
+  const { apply } = open({ pattern: '/r/mk', spec: null });
+  expect(button('Use pattern').hasAttribute('disabled')).toBe(true);
+  click('Remove flag k');
+  click('Use pattern');
+  expect(apply.mock.calls[0]?.[0].pattern).toBe('/r/m');
+});
+
+it.each([['/(/', 'i'], ['/(/m', 'm']])('repairs %s without inserting literal slashes or changing flags', (pattern, flags) => {
+  const { apply } = open({ pattern, spec: null });
+  expect(screen.getByLabelText<HTMLTextAreaElement>('Regular expression').value).toBe('(');
+  input('Regular expression', '(ok)');
+  click('Use pattern');
+  expect(apply.mock.calls[0]?.[0].workshop?.manual).toEqual({ body: '(ok)', flags });
+});
+
 it('keeps keywords, lists, and a live sample reactive in the controlled builder', () => {
   const [value, setValue] = createSignal<TextMatch>(empty);
   render(() => <PatternBuilder value={value()} onChange={setValue} />);
