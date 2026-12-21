@@ -50,7 +50,7 @@ export function candidates(releases: Release[], platform: UpdatePlatform, curren
 }
 
 async function getJson(fetch: Fetch, url: string): Promise<unknown> {
-  const res = await fetch(url, { headers: GITHUB_JSON });
+  const res = await fetch(url, { headers: GITHUB_JSON, cache: 'no-cache' });
   // A repo with no releases yet answers /releases/latest with 404.
   if (res.status === HTTP_NOT_FOUND) return null;
   if (!res.ok) throw new Error(`GitHub answered ${res.status} for ${url}`);
