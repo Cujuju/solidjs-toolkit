@@ -176,6 +176,96 @@ describe('createUpdater', () => {
     expect(updater.status().state).toBe('ready');
   });
 
+  it('refreshes staged nightlies repeatedly without downloading unchanged builds or interrupting readiness', async () => {
+    let remote = fakeGitHub(REPO, releases);
+    const f = setup({ autoDownload: true, fetch: (url, init) => remote.fetch(url, init) });
+    f.setChannel('nightly');
+    await f.updater.check();
+    const initial = f.seen.length;
+    remote.urls.length = 0;
+    await f.updater.check();
+    expect(remote.urls).toHaveLength(1);
+    for (const version of ['0.4.0', '0.5.0']) {
+      remote = fakeGitHub(REPO, [{ version, prerelease: true, builds: { win32: { x64: Buffer.from(version) } } }]);
+      await f.updater.check();
+      expect(f.updater.status()).toMatchObject({ state: 'ready', version });
+    }
+    expect(f.seen.slice(initial).map(s => s.state)).toEqual(['ready', 'ready']);
+    f.updater.quitAndInstall();
+    expect(readFileSync(applied[0]!.path, 'utf8')).toBe('0.5.0');
+  });
+
+  it.each(['offline', 'corrupt', 'quit', 'stable'])('protects the previous install during refresh (%s)', async (action) => {
+    const remote = fakeGitHub(REPO, [...releases, { version: '0.4.0', prerelease: true, builds: { win32: { x64: Buffer.from('next') } } }]);
+    let refreshing = false;
+    let duringRefresh: UpdateStatus | undefined;
+    const first = fakeGitHub(REPO, releases);
+    const fetch: typeof remote.fetch = async (url, init) => {
+      if (!refreshing) return first.fetch(url, init);
+      if (action === 'offline') throw new Error('offline');
+      if (url.includes('/0.4.0/') && url.endsWith('.index')) {
+        duringRefresh = f.updater.status();
+        if (action === 'corrupt') return new Response('invalid');
+        if (action === 'quit') f.updater.quitAndInstall();
+        if (action === 'stable') {
+          f.setChannel('stable');
+          await f.updater.check();
+          f.updater.quitAndInstall();
+        }
+      }
+      return remote.fetch(url, init);
+    };
+    const f = setup({ autoDownload: true, installOnQuit: true, fetch });
+    f.setChannel('nightly');
+    await f.updater.check();
+    refreshing = true;
+    await f.updater.check();
+    if (action !== 'offline') expect(duringRefresh).toMatchObject({ state: 'ready', version: '0.3.0' });
+    if (action === 'stable') {
+      expect(f.updater.status()).toMatchObject({ state: 'ready', version: '0.2.0', nightly: false });
+      expect(applied).toEqual([]);
+      return;
+    }
+    expect(f.updater.status()).toMatchObject({ state: 'ready', version: '0.3.0' });
+    if (action !== 'quit') f.updater.quitAndInstall();
+    expect(applied).toHaveLength(1);
+    expect(readFileSync(applied[0]!.path, 'utf8')).toBe('nightly build');
+  });
+
+  it('offers a newer build without downloading it when automatic downloads are off', async () => {
+    const f = setup();
+    await f.updater.check();
+    await f.updater.download();
+    f.setChannel('nightly');
+    await f.updater.check();
+    expect(f.updater.status()).toMatchObject({ state: 'available', version: '0.3.0' });
+    await f.updater.download();
+    expect(f.updater.status()).toMatchObject({ state: 'ready', version: '0.3.0' });
+  });
+
+  it('checks ready nightlies every half hour and catches up once after sleep', async () => {
+    const remote = fakeGitHub(REPO, releases);
+    const f = setup({ autoDownload: true, fetch: remote.fetch });
+    f.setChannel('nightly');
+    await f.updater.check();
+    remote.urls.length = 0;
+    vi.useFakeTimers();
+    try {
+      f.updater.setAutoCheck(true);
+      const minute = 60_000;
+      await vi.advanceTimersByTimeAsync(minute);
+      expect(remote.urls).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(30 * minute);
+      expect(remote.urls).toHaveLength(2);
+      vi.setSystemTime(Date.now() + 6 * 60 * minute);
+      await vi.advanceTimersByTimeAsync(minute);
+      expect(remote.urls).toHaveLength(3);
+      f.updater.setAutoCheck(false);
+      await vi.advanceTimersByTimeAsync(30 * minute);
+      expect(remote.urls).toHaveLength(3);
+    } finally { vi.useRealTimers(); }
+  });
+
   it('rejects a file that does not match its signed listing', async () => {
     const { fetch } = fakeGitHub(REPO, releases);
     const tampered: typeof fetch = async (url, init) => (url.endsWith('.index') ? new Response('evil') : fetch(url, init));

@@ -19,6 +19,7 @@ No dependencies; not a Solid package. It doesn't use `electron-updater`.
 - `promote` turns a nightly into the stable release, keeping the same files and signatures.
 - The stable channel reads `releases/latest`. The nightly channel reads the newest 30 releases and takes
   the newest that has a build for this platform and arch.
+- Checks continue while a build is ready. Automatic downloads preserve it until a newer signed build verifies.
 - Switching from nightly to stable never downgrades. A staged nightly is dropped at the next check.
   The app then waits until a stable release is newer than the installed version.
 
@@ -57,7 +58,7 @@ const updater = createUpdater({
 });
 updater.on('status', send);                // UpdateStatus
 updater.on('found', notify);               // scheduled checks only, once per version
-updater.setAutoCheck(true);                // 1 min after launch, then every 6 h
+updater.setAutoCheck(true);                // 1 min after launch, then 30 min on nightly or 6 h on stable
 // UI: updater.check(), updater.download(), updater.quitAndInstall()
 // A graceful restart of your own: updater.installOnQuit(true), then quit.
 ```

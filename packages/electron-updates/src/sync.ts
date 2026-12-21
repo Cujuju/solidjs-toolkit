@@ -19,7 +19,7 @@ interface Location { file: string; offset: number; length: number }
 interface Range { start: number; end: number; chunks: IndexChunk[] }
 interface FetchOptions {
   fetch: Fetch; listing: UpdateFile; indexUrl: string; assets: Map<string, string>;
-  seeds: string[]; dir: string; onProgress: (percent: number) => void;
+  seeds: string[]; dir: string; slot?: 'staged' | 'replacement'; onProgress: (percent: number) => void;
 }
 
 async function scanSeeds(seeds: string[], index: UpdateIndex): Promise<Map<string, Location>> {
@@ -144,7 +144,7 @@ async function assemble(index: UpdateIndex, staged: string, locations: Map<strin
 }
 
 export async function fetchUpdate(o: FetchOptions): Promise<RebuiltUpdate> {
-  const staged = join(o.dir, 'staged');
+  const staged = join(o.dir, o.slot ?? 'staged');
   const partial = join(o.dir, 'fetched.partial');
   try {
     const res = await o.fetch(o.indexUrl);

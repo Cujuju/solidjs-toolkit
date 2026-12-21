@@ -3,7 +3,8 @@
  * verifies its file, stages it, and applies it when the app quits.
  */
 import { EventEmitter } from 'node:events';
-import { mkdir, rm } from 'node:fs/promises';
+import { join } from 'node:path';
+import { mkdir, rm } from './diskFs.js';
 import { fetchUpdate } from './sync.js';
 import { findUpdate, type Fetch, type FoundUpdate, type UpdateChannel } from './feed.js';
 import { apply, installTarget, seedsFor, stage, type InstallTarget, type StagedUpdate } from './install.js';
@@ -11,6 +12,10 @@ import { isUpdatePlatform, type UpdatePlatform } from './manifest.js';
 
 /** Releases are occasional: a few checks a day find one the day it ships, well inside GitHub's anonymous rate limit. */
 export const AUTO_CHECK_INTERVAL_MS = 6 * 60 * 60_000;
+/** Two feed requests per hour on nightly, even when the same build stays staged. */
+const NIGHTLY_CHECK_INTERVAL_MS = 30 * 60_000;
+/** Bound overdue checks after sleep without requiring Electron's powerMonitor in the host. */
+const WAKE_CHECK_MS = 60_000;
 /** Lets a login launch settle before the first scheduled check. */
 export const STARTUP_CHECK_DELAY_MS = 60_000;
 
@@ -83,7 +88,9 @@ export function createUpdater(o: UpdaterOptions) {
 
   let status: UpdateStatus = unavailable ? { state: 'unavailable', reason: unavailable } : { state: 'idle' };
   let found: FoundUpdate | null = null;
-  let staged: StagedUpdate | null = null;
+  let staged: { update: StagedUpdate; nightly: boolean; slot: 'staged' | 'replacement' } | null = null;
+  let busy = false;
+  let quitting = false;
   let armed: { relaunch: boolean } | null = null;
   let timer: NodeJS.Timeout | null = null;
   let announced: string | null = null;
@@ -93,24 +100,22 @@ export function createUpdater(o: UpdaterOptions) {
     events.emit('status', next);
   };
 
-  /** A nightly found or staged while the user has since chosen stable. */
-  const offChannel = (): boolean => o.channel() === 'stable' && (found?.release.prerelease ?? false);
-
-  async function recheck(scheduled = false): Promise<void> {
-    found = null;
-    staged = null;
-    armed = null;
-    set({ state: 'idle' });
-    await check(scheduled);
-  }
+  const offChannel = (): boolean => o.channel() === 'stable' && !!staged?.nightly;
+  const autoDownload = () => typeof o.autoDownload === 'function' ? o.autoDownload() : o.autoDownload;
+  const ready = (): void => {
+    if (staged && status.state !== 'ready') set({ state: 'ready', version: staged.update.version, nightly: staged.nightly });
+  };
 
   async function check(scheduled = false): Promise<void> {
-    if (unavailable || status.state === 'checking' || status.state === 'downloading') return;
-    if (status.state === 'ready' && !offChannel()) return;
-    staged = null;
-    armed = null;
+    if (unavailable || busy || quitting) return;
+    if (offChannel()) {
+      staged = null;
+      armed = null;
+    }
     const channel = o.channel();
-    set({ state: 'checking' });
+    busy = true;
+    found = null;
+    if (!staged) set({ state: 'checking' });
     try {
       found = await findUpdate({
         fetch: o.fetch,
@@ -118,55 +123,81 @@ export function createUpdater(o: UpdaterOptions) {
         channel,
         platform: platform as UpdatePlatform,
         arch: o.arch ?? process.arch,
-        current: o.app.getVersion(),
+        current: staged?.update.version ?? o.app.getVersion(),
         publicKey: o.publicKey,
         context: o.signatureContext,
       });
     } catch (err) {
-      if (o.channel() !== channel) return recheck(scheduled);
-      found = null;
+      busy = false;
+      if (o.channel() !== channel) return check(scheduled);
+      if (staged) return ready();
       return set({ state: 'error', message: describe(err) });
     }
-    if (o.channel() !== channel) return recheck(scheduled);
-    if (!found) return set({ state: 'up-to-date', checkedAt: new Date().toISOString() });
-    const { version } = found.release;
-    set({ state: 'available', version, nightly: found.release.prerelease });
+    busy = false;
+    if (quitting) return;
+    if (o.channel() !== channel) return check(scheduled);
+    if (!found) {
+      if (staged) return ready();
+      return set({ state: 'up-to-date', checkedAt: new Date().toISOString() });
+    }
+    const { version, prerelease: nightly } = found.release;
+    const automatic = autoDownload();
+    if (!staged || !automatic) set({ state: 'available', version, nightly });
     if (scheduled && announced !== version) events.emit('found', (announced = version));
-    if (typeof o.autoDownload === 'function' ? o.autoDownload() : o.autoDownload) await download();
+    if (automatic) await download();
   }
 
   async function download(): Promise<void> {
     const update = found;
-    if (status.state !== 'available' || !update || typeof target === 'string') return;
-    if (offChannel()) return recheck();
+    if (busy || quitting || !update || typeof target === 'string') return;
     const channel = o.channel();
     const { version, prerelease: nightly } = update.release;
-    set({ state: 'downloading', version, nightly, percent: 0 });
+    if (channel === 'stable' && nightly) return check();
+    busy = true;
+    found = null;
+    // Keep the old ready status and install timer live throughout an automatic replacement.
+    const background = status.state === 'ready';
+    const progress = (percent: number) => {
+      if (!background) set({ state: 'downloading', version, nightly, percent });
+    };
+    progress(0);
+    const slot = staged?.slot === 'staged' ? 'replacement' : 'staged';
+    const previous = staged;
     try {
-      await rm(o.dir, { recursive: true, force: true });
+      await rm(previous ? join(o.dir, slot) : o.dir, { recursive: true, force: true });
       await mkdir(o.dir, { recursive: true });
       const rebuilt = await fetchUpdate({ fetch: o.fetch, listing: update.file, indexUrl: update.url,
         assets: update.release.assets, seeds: seedsFor(target, exe, o.env ?? process.env), dir: o.dir,
-        onProgress: (percent) => set({ state: 'downloading', version, nightly, percent }) });
-      staged = await stage(target, rebuilt, version, exe);
-      if (o.channel() !== channel) return recheck();
-      set({ state: 'ready', version, nightly });
+        slot, onProgress: progress });
+      const next = await stage(target, rebuilt, version, exe);
+      if (!quitting && o.channel() === channel) {
+        staged = { update: next, nightly, slot };
+        set({ state: 'ready', version, nightly });
+        // A locked old directory is retried before the slot is reused.
+        if (previous) await rm(join(o.dir, previous.slot), { recursive: true, force: true }).catch(() => {});
+      }
     } catch (err) {
-      if (o.channel() !== channel) return recheck();
-      set({ state: 'error', message: describe(err) });
+      if (o.channel() === channel) {
+        if (staged) ready();
+        else set({ state: 'error', message: describe(err) });
+      }
+    } finally {
+      busy = false;
     }
+    if (o.channel() !== channel) await check();
   }
 
   o.app.on('quit', () => {
+    quitting = true;
     const run = armed ?? ((typeof o.installOnQuit === 'function' ? o.installOnQuit() : o.installOnQuit) ? { relaunch: false } : null);
-    if (staged && run && !offChannel()) apply(staged, run.relaunch, process.pid, (err) => set({ state: 'error', message: `The update couldn't start: ${describe(err)}` }));
+    if (staged && run && !offChannel()) apply(staged.update, run.relaunch, process.pid, (err) => set({ state: 'error', message: `The update couldn't start: ${describe(err)}` }));
   });
 
   return {
     on: events.on.bind(events),
     off: events.off.bind(events),
     status: (): UpdateStatus => status,
-    /** Looks for an update now; skipped while one is checking, downloading or staged. */
+    /** Looks for an update now; keeps a verified build ready during automatic refresh. */
     check: (): Promise<void> => check(false),
     download,
     /** Applies the staged update at the next quit, however the app quits; `relaunch` starts it again after. */
@@ -184,9 +215,15 @@ export function createUpdater(o: UpdaterOptions) {
       if (timer) clearTimeout(timer);
       timer = null;
       if (!enabled || unavailable) return;
+      let lastCheck: number | null = null;
       const tick = (): void => {
-        void check(true);
-        timer = setTimeout(tick, AUTO_CHECK_INTERVAL_MS);
+        const interval = o.channel() === 'nightly' ? NIGHTLY_CHECK_INTERVAL_MS : AUTO_CHECK_INTERVAL_MS;
+        const now = Date.now();
+        if (lastCheck === null || now < lastCheck || now - lastCheck >= interval) {
+          lastCheck = now;
+          void check(true);
+        }
+        if (timer) timer = setTimeout(tick, WAKE_CHECK_MS);
       };
       timer = setTimeout(tick, STARTUP_CHECK_DELAY_MS);
     },
