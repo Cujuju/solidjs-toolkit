@@ -180,7 +180,7 @@ describe('fetchUpdate', () => {
     const contents = new Map(names.map((name, i) => [name, Buffer.from(random.subarray(i * size, (i + 1) * size))]));
     const seeds: string[] = [];
     let previous: UpdateIndex | undefined;
-    for (const changed of [[], ['a', 'e'], ['c', 'e']]) {
+    for (const changed of [[], ['b', 'e'], ['c', 'e']]) {
       for (const name of changed) contents.get(name)!.fill(`${name}${seeds.length}`, 0, 2000);
       const seed = join(dir, `release-${seeds.length}`);
       await mkdir(seed);

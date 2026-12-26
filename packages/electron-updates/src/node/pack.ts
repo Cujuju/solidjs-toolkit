@@ -42,7 +42,7 @@ export async function buildIndex(source: string, platform: string, arch: string,
           ref = index.chunks.length;
           const chunk: IndexChunk = { hash: c.hash, offset: c.offset, size: c.length, length: c.length, compressed: false };
           index.chunks.push(chunk);
-          packed.push({ chunk, file, at: c.offset });
+          if (directory) packed.push({ chunk, file, at: c.offset });
           unique.set(c.hash, ref);
         }
         refs.push(ref);
