@@ -71,6 +71,13 @@ coalesced single-range requests, then verified and assembled byte-identically. N
 path with every chunk missing. Directory packs deduplicate and optionally Brotli-compress chunks;
 installer and AppImage packs are the original files.
 
+Directory packs run newest to oldest: `nightly` reads the previous release's index, writes chunks it lacks first,
+then keeps its order. An update, even one that skips versions, then reads mostly one leading range. Without a
+previous release for that platform and arch in the newest 30, chunks follow path order.
+
+While downloading, status carries `percent` and, once the installed app is scanned, `bytes: { received, total }`:
+what this update transfers, not the size of the app.
+
 Seeds: Windows uses `<install dir>/update-seed.bin`, Linux uses `$APPIMAGE`, and macOS scans regular
 files in the running bundle. Windows keeps an installer-sized seed in the install directory, including
 after manual installs. Every Windows app must add this to its electron-builder NSIS include:

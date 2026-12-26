@@ -5,7 +5,7 @@
 import { EventEmitter } from 'node:events';
 import { join } from 'node:path';
 import { mkdir, rm } from './diskFs.js';
-import { fetchUpdate } from './sync.js';
+import { fetchUpdate, type DownloadProgress } from './sync.js';
 import { findUpdate, type Fetch, type FoundUpdate, type UpdateChannel } from './feed.js';
 import { apply, installTarget, seedsFor, stage, type InstallTarget, type StagedUpdate } from './install.js';
 import { isUpdatePlatform, type UpdatePlatform } from './manifest.js';
@@ -25,7 +25,8 @@ export type UpdateStatus =
   | { state: 'checking' }
   | { state: 'up-to-date'; checkedAt: string }
   | { state: 'available'; version: string; nightly: boolean }
-  | { state: 'downloading'; version: string; nightly: boolean; percent: number }
+  /** `bytes` is absent until the installed app is scanned, which decides how much is missing. */
+  | { state: 'downloading'; version: string; nightly: boolean; percent: number; bytes?: { received: number; total: number } }
   /** Verified and staged: applied at the next quit, or now by quitAndInstall(). */
   | { state: 'ready'; version: string; nightly: boolean }
   /** Also sent during quit when the staged update can't start. */
@@ -157,10 +158,10 @@ export function createUpdater(o: UpdaterOptions) {
     found = null;
     // Keep the old ready status and install timer live throughout an automatic replacement.
     const background = status.state === 'ready';
-    const progress = (percent: number) => {
-      if (!background) set({ state: 'downloading', version, nightly, percent });
+    if (!background) set({ state: 'downloading', version, nightly, percent: 0 });
+    const progress = ({ percent, received, total }: DownloadProgress): void => {
+      if (!background) set({ state: 'downloading', version, nightly, percent, bytes: { received, total } });
     };
-    progress(0);
     const slot = staged?.slot === 'staged' ? 'replacement' : 'staged';
     const previous = staged;
     try {

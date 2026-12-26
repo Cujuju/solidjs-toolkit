@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { CHUNKING, chunkFile } from '../chunker.js';
 import { buildIndex } from '../node/pack.js';
 import { parseIndex, indexName, type UpdateIndex } from '../updateIndex.js';
-import { fetchUpdate } from '../sync.js';
+import { fetchUpdate, type DownloadProgress } from '../sync.js';
 import type { Fetch } from '../feed.js';
 
 const digest = (b: Uint8Array): string => createHash('sha512').update(b).digest('base64');
@@ -92,9 +92,9 @@ async function fixture(directory = false) {
     } });
     return new Response(body, { status: ignoreRange ? 200 : 206, headers: { 'Content-Range': `bytes ${start}-${end}/${pack.length}` } });
   };
-  const progress: number[] = [];
+  const progress: DownloadProgress[] = [];
   const run = (seeds = [seed]) => fetchUpdate({ fetch, listing, indexUrl: 'index', assets: new Map([[index.pack, 'pack']]), seeds, dir: output, onProgress: (p) => progress.push(p) });
-  return { source, seed, index, pack, run, output, progress, fetched: () => fetched, tamper: () => { tamper = true; }, ignore: () => { ignoreRange = true; } };
+  return { source, seed, index, pack, run, output, progress, indexSize: indexBytes.length, fetched: () => fetched, tamper: () => { tamper = true; }, ignore: () => { ignoreRange = true; } };
 }
 
 describe('parseIndex', () => {
@@ -120,7 +120,10 @@ describe('fetchUpdate', () => {
     const { path: root } = await f.run();
     expect(digest(await readFile(root))).toBe(digest(await readFile(f.source)));
     expect(f.fetched()).toBeLessThan(f.pack.length / 2);
-    expect(f.progress.at(-1)).toBe(100);
+    // The total is what this update transfers, known from the first report.
+    const total = f.indexSize + f.fetched();
+    expect(f.progress[0]).toEqual({ percent: Math.floor(f.indexSize / total * 100), received: f.indexSize, total });
+    expect(f.progress.at(-1)).toEqual({ percent: 100, received: total, total });
   });
   it('reconstructs without a seed using the same ranges', async () => {
     const f = await fixture();
@@ -131,7 +134,7 @@ describe('fetchUpdate', () => {
     const f = await fixture();
     expect(digest(await readFile((await f.run([f.source])).path))).toBe(digest(await readFile(f.source)));
     expect(f.fetched()).toBe(0);
-    expect(f.progress).toEqual([100]);
+    expect(f.progress).toEqual([{ percent: 100, received: f.indexSize, total: f.indexSize }]);
   });
   it('rejects a tampered chunk and leaves nothing staged', async () => {
     const f = await fixture(); f.tamper();
@@ -165,6 +168,46 @@ describe('fetchUpdate', () => {
     });
     expect(digest(await readFile(join(root, 'Contents', 'a')))).toBe(digest(data));
     expect(digest(await readFile(join(root, 'Contents', 'b')))).toBe(digest(data));
+  });
+  it('packs newest chunks first, so an update from any earlier release reads one range', async () => {
+    const dir = await temp();
+    const source = join(dir, 'App.app');
+    await mkdir(source);
+    // Apart by more than the request gap, so path order needs a range per changed file.
+    const names = ['a', 'b', 'c', 'd', 'e'];
+    const random = bytes();
+    const size = random.length / names.length;
+    const contents = new Map(names.map((name, i) => [name, Buffer.from(random.subarray(i * size, (i + 1) * size))]));
+    const seeds: string[] = [];
+    let previous: UpdateIndex | undefined;
+    for (const changed of [[], ['a', 'e'], ['c', 'e']]) {
+      for (const name of changed) contents.get(name)!.fill(`${name}${seeds.length}`, 0, 2000);
+      const seed = join(dir, `release-${seeds.length}`);
+      await mkdir(seed);
+      for (const [name, data] of contents) for (const root of [source, seed]) await writeFile(join(root, name), data);
+      seeds.push(seed);
+      previous = await buildIndex(source, 'darwin', 'arm64', dir, previous);
+    }
+    const indexData = await readFile(join(dir, indexName('darwin', 'arm64')));
+    const pack = await readFile(join(dir, previous!.pack));
+    for (const seed of seeds.slice(0, -1)) {
+      const ranges: string[] = [];
+      const output = join(seed, 'output'); await mkdir(output);
+      const { path: root } = await fetchUpdate({
+        fetch: async (url, init) => {
+          if (url === 'index') return new Response(indexData);
+          const range = new Headers(init?.headers).get('range')!;
+          ranges.push(range);
+          const [start, end] = range.slice('bytes='.length).split('-').map(Number) as [number, number];
+          return new Response(pack.subarray(start, end + 1), { status: 206, headers: { 'Content-Range': `bytes ${start}-${end}/${pack.length}` } });
+        },
+        listing: { arch: 'arm64', name: indexName('darwin', 'arm64'), sha512: digest(indexData), size: indexData.length, signature: '' },
+        indexUrl: 'index', assets: new Map([[previous!.pack, 'pack']]), seeds: names.map((name) => join(seed, name)), dir: output, onProgress() {},
+      });
+      expect(ranges).toHaveLength(1);
+      expect(ranges[0]).toMatch(/^bytes=0-/);
+      for (const [name, data] of contents) expect(digest(await readFile(join(root, name)))).toBe(digest(data));
+    }
   });
   it.skipIf(process.platform === 'win32')('rebuilds a bundle with nested directories, permissions and symlinks', async () => {
     const f = await fixture(true);
