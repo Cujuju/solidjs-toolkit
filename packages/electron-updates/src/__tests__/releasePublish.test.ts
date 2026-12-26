@@ -37,7 +37,7 @@ function fixture(platform: UpdatePlatform, exists = true) {
       if (platform === 'darwin') {
         mkdirSync(path.join(source, 'Contents'), { recursive: true });
         writeFileSync(path.join(source, 'Contents', 'Info.plist'), '<string>1.2.3</string>');
-        writeFileSync(path.join(source, 'Contents', 'App'), bytes);
+        writeFileSync(path.join(source, 'Contents', 'Payload'), bytes);
       } else writeFileSync(source, bytes);
     }
     writeFileSync(path.join(dist, 'first-install.zip'), bytes);
@@ -47,9 +47,13 @@ function fixture(platform: UpdatePlatform, exists = true) {
   const otherPack = other === 'darwin' ? `update-${other}-x64.pack` : c.updateSource(other, 'x64', c.version());
   const completed = new Map((exists ? [manifestName(other), indexName(other, 'x64'), otherPack] : [])
     .map((name) => [name, Buffer.from(`completed ${name}`)]));
-  const state = { exists, isPrerelease: true, assets: new Map(completed), failName: '', writes: [] as string[][] };
+  const state = { exists, isPrerelease: true, assets: new Map(completed), failName: '', writes: [] as string[][], published: [] as { tag: string; assets: Map<string, Buffer> }[] };
   vi.mocked(execFileSync).mockImplementation(((exe: string, args: string[]) => {
     if (exe === 'git') return args[0] === 'status' ? '' : 'pushed';
+    if (args[0] === 'api') return JSON.stringify(state.published.map((r) => ({
+      tag_name: r.tag, prerelease: true, assets: [...r.assets.keys()].map((name) => ({ name, browser_download_url: name })),
+    })));
+    if (args[1] === 'download') return state.published.find((r) => r.tag === args[2])!.assets.get(args[args.indexOf('--pattern') + 1]!)!;
     if (args[1] === 'view') {
       if (!state.exists) throw new Error('not found');
       return JSON.stringify({ isPrerelease: state.isPrerelease, assets: [...state.assets.keys()].map((name) => ({ name })) });
@@ -122,6 +126,35 @@ it.each(platforms)('never replaces assets referenced by a completed %s manifest'
   await expect(nightly(c, false)).rejects.toThrow('already has');
   expect(state.writes).toEqual([]);
   expect(state.assets).toEqual(published);
+});
+
+it('orders a bundle pack from the newest completed earlier release', async () => {
+  const { c, state, writeSources } = fixture('darwin');
+  await nightly(c, false);
+  const complete = new Map(state.assets);
+  const unfinished = new Map([...complete].filter(([name]) => name !== manifestName('darwin')));
+  const unusable = new Map(complete).set(indexName('darwin', 'arm64'), Buffer.from('unreadable')).set(indexName('darwin', 'x64'), Buffer.from('unreadable'));
+  state.published = [{ tag: 'v1.2.4', assets: unusable }, { tag: 'v1.2.3', assets: unusable }, { tag: 'v1.2.2', assets: unfinished },
+    { tag: 'v1.2.0', assets: complete }, { tag: 'v1.1.9', assets: unusable }];
+  state.assets.clear();
+  writeSources('changed build');
+  await nightly(c, false);
+  const downloads = vi.mocked(execFileSync).mock.calls.map(([, args]) => args!).filter((args) => args[1] === 'download');
+  expect(downloads.map((args) => args[2])).toEqual(['v1.2.0', 'v1.2.0']);
+  // By path the unchanged Info.plist would lead.
+  const index = parseIndex(state.assets.get(indexName('darwin', 'arm64'))!);
+  const kept = new Set(parseIndex(complete.get(indexName('darwin', 'arm64'))!).chunks.map((chunk) => chunk.hash));
+  expect([...index.chunks].sort((a, b) => a.offset - b.offset).map((chunk) => kept.has(chunk.hash))).toEqual([false, true]);
+});
+
+it('publishes in path order when the previous index is unreadable', async () => {
+  const { c, state } = fixture('darwin');
+  const names = [manifestName('darwin'), indexName('darwin', 'arm64'), indexName('darwin', 'x64')];
+  state.published = [{ tag: 'v1.2.0', assets: new Map(names.map((name) => [name, Buffer.from('unreadable')])) }];
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  await nightly(c, false);
+  expect(warn).toHaveBeenCalledTimes(2);
+  expect(state.assets.has(manifestName('darwin'))).toBe(true);
 });
 
 it('never repairs unfinished assets on a stable release', async () => {
