@@ -15,11 +15,13 @@ const RANGE_GAP = 256 * 1024;
 /** Progress uses whole percentages. */
 const PERCENT = 100;
 const hash = (data: Uint8Array): string => createHash('sha256').update(data).digest('base64');
+/** Bytes sent for this update: the index, missing chunks and the small gaps between them. */
+export interface DownloadProgress { percent: number; received: number; total: number }
 interface Location { file: string; offset: number; length: number }
 interface Range { start: number; end: number; chunks: IndexChunk[] }
 interface FetchOptions {
   fetch: Fetch; listing: UpdateFile; indexUrl: string; assets: Map<string, string>;
-  seeds: string[]; dir: string; slot?: 'staged' | 'replacement'; onProgress: (percent: number) => void;
+  seeds: string[]; dir: string; slot?: 'staged' | 'replacement'; onProgress: (progress: DownloadProgress) => void;
 }
 
 async function scanSeeds(seeds: string[], index: UpdateIndex): Promise<Map<string, Location>> {
@@ -55,14 +57,19 @@ async function fetchMissing(o: FetchOptions, index: UpdateIndex, locations: Map<
   const url = o.assets.get(index.pack);
   if (!url) throw new Error(`release does not carry ${index.pack}`);
   const ranges = rangesFor(index.chunks.filter((c) => !locations.has(c.hash)));
-  const total = ranges.reduce((sum, r) => sum + r.end - r.start + 1, 0);
+  const total = ranges.reduce((sum, r) => sum + r.end - r.start + 1, o.listing.size);
   const packSize = index.chunks.reduce((end, c) => Math.max(end, c.offset + c.size), 0);
-  let received = 0;
+  // The index is already here.
+  let received = o.listing.size;
   let shown = -1;
   let written = 0;
+  const report = (): void => {
+    const percent = Math.floor(received / total * PERCENT);
+    if (percent !== shown) o.onProgress({ percent: (shown = percent), received, total });
+  };
   const output = await open(partial, 'w');
   try {
-    if (!total) o.onProgress(PERCENT);
+    report();
     for (const range of ranges) {
       const res = await o.fetch(url, { headers: { Range: `bytes=${range.start}-${range.end}` } });
       const expected = `bytes ${range.start}-${range.end}/${packSize}`;
@@ -101,8 +108,7 @@ async function fetchMissing(o: FetchOptions, index: UpdateIndex, locations: Map<
             }
           }
           received += value.length;
-          const percent = Math.floor(received / total * PERCENT);
-          if (percent !== shown) o.onProgress((shown = percent));
+          report();
         }
         if (position !== range.end + 1 || current !== range.chunks.length) throw new Error('pack range size mismatch');
       } finally { await reader.cancel(); reader.releaseLock(); }

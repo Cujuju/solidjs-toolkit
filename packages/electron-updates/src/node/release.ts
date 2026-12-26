@@ -8,10 +8,11 @@ import { execFileSync } from 'node:child_process';
 import { generateKeyPairSync } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { NIGHTLY_LOOKBACK, toRelease, type Release } from '../feed.js';
 import { isUpdatePlatform, manifestName, type UpdateFile, type UpdateManifest, type UpdatePlatform } from '../manifest.js';
 import { publicKeyOf, sha512File, signFile, verifyListing } from '../signing.js';
 import { buildIndex } from './pack.js';
-import { indexName, parseIndex } from '../updateIndex.js';
+import { indexName, parseIndex, type UpdateIndex } from '../updateIndex.js';
 import { compareVersions, releaseTag } from '../version.js';
 
 export interface ReleaseConfig {
@@ -40,6 +41,8 @@ export interface ReleaseConfig {
 
 /** Owner-only: the private key must not be readable by other users. */
 const PRIVATE_KEY_MODE = 0o600;
+/** Bounds `gh` output; a 400 MB bundle's index is about 2 MB. */
+const MAX_INDEX_BYTES = 64 * 1024 * 1024;
 
 export class ReleaseError extends Error {}
 const fail = (msg: string): never => {
@@ -66,8 +69,8 @@ export function keygen(c: ReleaseConfig): void {
   console.log(`Public key:  ${c.publicKeyFile} (commit it; builds embed it)`);
 }
 
-/** Signs this platform's update files and returns their manifest. */
-export async function buildManifest(c: ReleaseConfig, platform: UpdatePlatform, version: string): Promise<UpdateManifest> {
+/** Signs this platform's update files and returns their manifest. `previous`, by arch, orders bundle packs. */
+export async function buildManifest(c: ReleaseConfig, platform: UpdatePlatform, version: string, previous?: Map<string, UpdateIndex>): Promise<UpdateManifest> {
   const archs = c.archs[platform] ?? fail(`the release config builds nothing for ${platform}`);
   if (!existsSync(c.keyFile)) fail(`no signing key at ${c.keyFile}; run keygen first`);
   const privatePem = readFileSync(c.keyFile, 'utf8');
@@ -82,7 +85,7 @@ export async function buildManifest(c: ReleaseConfig, platform: UpdatePlatform, 
     const extension = { win32: '.exe', linux: '.AppImage', darwin: '.app' }[platform];
     if (!source.endsWith(extension) || (platform === 'darwin' ? !stat.isDirectory() : !stat.isFile())) fail(`${source}: ${platform} updates require ${extension}`);
     if (platform === 'darwin' && !readFileSync(path.join(localSource, 'Contents', 'Info.plist'), 'utf8').includes(`<string>${version}</string>`)) fail(`${source} is not version ${version}`);
-    const index = await buildIndex(localSource, platform, arch, c.dist);
+    const index = await buildIndex(localSource, platform, arch, c.dist, previous?.get(arch));
     if (/\s/.test(index.pack)) fail(`${index.pack}: GitHub renames assets with spaces; drop them from the artifact name`);
     const name = indexName(platform, arch);
     const local = path.join(c.dist, name);
@@ -114,6 +117,38 @@ function viewRelease(repo: string, tag: string): ReleaseView | null {
   }
 }
 
+/** The newest completed release before `version` with this index, or null. It only orders the new pack, so its signature is not checked. */
+function previousIndex(c: ReleaseConfig, releases: Release[], platform: UpdatePlatform, arch: string, version: string): UpdateIndex | null {
+  const name = indexName(platform, arch);
+  const release = releases
+    .filter((r) => r.assets.has(manifestName(platform)) && r.assets.has(name) && compareVersions(r.version, version) < 0)
+    .sort((a, b) => compareVersions(b.version, a.version))[0];
+  if (!release) return null;
+  const data = execFileSync('gh', ['release', 'download', releaseTag(release.version), '--repo', c.repo, '--pattern', name, '--output', '-'], { maxBuffer: MAX_INDEX_BYTES });
+  try {
+    const index = parseIndex(data);
+    console.log(`${name}: pack ordered newest first, from ${releaseTag(release.version)}`);
+    return index;
+  } catch (err) {
+    // Another chunking version shares no chunks, so there is no order to keep.
+    console.warn(`${name}: ${releaseTag(release.version)} cannot order this pack (${String((err as Error).message)})`);
+    return null;
+  }
+}
+
+/** Previous indexes for the archs packed from a bundle; installer and AppImage packs have a fixed order. */
+function previousIndexes(c: ReleaseConfig, platform: UpdatePlatform, version: string): Map<string, UpdateIndex> {
+  const found = new Map<string, UpdateIndex>();
+  if (platform !== 'darwin') return found;
+  const listed = JSON.parse(execFileSync('gh', ['api', `repos/${c.repo}/releases?per_page=${NIGHTLY_LOOKBACK}`], { encoding: 'utf8', maxBuffer: MAX_INDEX_BYTES })) as Parameters<typeof toRelease>[0][];
+  const releases = listed.map(toRelease).filter((r): r is Release => r !== null);
+  for (const arch of c.archs[platform] ?? []) {
+    const index = previousIndex(c, releases, platform, arch, version);
+    if (index) found.set(arch, index);
+  }
+  return found;
+}
+
 /** A nightly must name one pushed commit: no uncommitted tracked changes, HEAD on a remote branch. */
 function assertPublishable(): void {
   if (git(['status', '--porcelain', '--untracked-files=no'])) fail('the checkout has uncommitted changes; commit them so the version names what was built');
@@ -125,7 +160,7 @@ export async function nightly(c: ReleaseConfig, dryRun: boolean): Promise<void> 
   if (!isUpdatePlatform(platform)) fail(`no update path for ${platform}`);
   assertPublishable();
   const version = c.version();
-  const manifest = await buildManifest(c, platform as UpdatePlatform, version);
+  const manifest = await buildManifest(c, platform as UpdatePlatform, version, previousIndexes(c, platform as UpdatePlatform, version));
   const manifestFile = path.join(c.dist, manifestName(manifest.platform));
   writeFileSync(manifestFile, `${JSON.stringify(manifest, null, 2)}\n`);
   const extras = (c.extraFiles?.(manifest.platform, version) ?? []).map((f) => path.join(c.dist, f)).filter((f) => existsSync(f));
