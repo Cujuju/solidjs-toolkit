@@ -152,6 +152,11 @@ export interface PillNumberPickerProps {
   disableWheel?: boolean;
   requireFocus?: boolean;
 
+  // Touch scrub:
+  disableTouchScrub?: boolean;
+  /** Vertical touch drag distance in px per step while scrubbing. Default 8. */
+  scrubStepPx?: number;
+
   // Auto-repeat:
   autoRepeatDelay?: number;
   autoRepeatInterval?: number;

@@ -7,6 +7,8 @@ import type { createPickerSession } from './createPickerSession.js';
 
 /** PageUp/PageDown move ±step×10, as documented in the README (Keyboard). */
 const PAGE_STEPS = 10;
+const SCRUB_THRESHOLD_PX = 8;
+const SCRUB_STEP_PX = 8;
 
 export function createPickerInteraction(props: PillNumberPickerProps, s: ReturnType<typeof createPickerSession>) {
   const [popout, setPopout] = createSignal<PopoutPosition | null>(null);
@@ -206,5 +208,73 @@ export function createPickerInteraction(props: PillNumberPickerProps, s: ReturnT
     }
   };
 
-  return { place, commitDraft, resolveMove, stepBy, startRepeat, stopRepeat, onStepperClick, onKeyDown, popout };
+  // ── Touch scrub (value cell, touch pointers only) ────────────────────
+  let scrub: { pointerId: number; anchorY: number; active: boolean; stepPx: number } | null = null;
+  let suppressClick = false;
+
+  const endScrub = (pointerId?: number): void => {
+    if (!scrub) return;
+    if (pointerId !== undefined && scrub.pointerId !== pointerId) return;
+    scrub = null;
+  };
+
+  const onValuePointerDown = (e: PointerEvent): void => {
+    if (props.disabled || props.disableTouchScrub || e.pointerType !== 'touch') return;
+    const rawStep = props.scrubStepPx ?? SCRUB_STEP_PX;
+    const stepPx = Number.isFinite(rawStep) && rawStep > 0 ? rawStep : SCRUB_STEP_PX;
+    scrub = { pointerId: e.pointerId, anchorY: e.clientY, active: false, stepPx };
+    suppressClick = false;
+    try {
+      (e.currentTarget as Element | null)?.setPointerCapture?.(e.pointerId);
+    } catch {
+      // Synthetic pointer events in jsdom may not have an active pointer id.
+    }
+  };
+
+  const onValuePointerMove = (e: PointerEvent): void => {
+    if (!scrub || scrub.pointerId !== e.pointerId || props.disabled || props.disableTouchScrub) return;
+    const delta = scrub.anchorY - e.clientY;
+    if (!scrub.active) {
+      if (Math.abs(delta) < SCRUB_THRESHOLD_PX) return;
+      scrub.active = true;
+      suppressClick = true;
+    }
+    e.preventDefault();
+    const steps = Math.floor(Math.abs(delta) / scrub.stepPx);
+    if (steps === 0) return;
+    const dir: 1 | -1 = delta > 0 ? 1 : -1;
+    scrub.anchorY -= dir * steps * scrub.stepPx;
+    stepBy(dir, steps);
+  };
+
+  const onValuePointerUp = (e: PointerEvent): void => {
+    endScrub(e.pointerId);
+  };
+
+  const onValuePointerCancel = (e: PointerEvent): void => {
+    endScrub(e.pointerId);
+  };
+
+  const consumeSuppressedClick = (): boolean => {
+    if (!suppressClick) return false;
+    suppressClick = false;
+    return true;
+  };
+
+  return {
+    place,
+    commitDraft,
+    resolveMove,
+    stepBy,
+    startRepeat,
+    stopRepeat,
+    onStepperClick,
+    onKeyDown,
+    onValuePointerDown,
+    onValuePointerMove,
+    onValuePointerUp,
+    onValuePointerCancel,
+    consumeSuppressedClick,
+    popout,
+  };
 }
