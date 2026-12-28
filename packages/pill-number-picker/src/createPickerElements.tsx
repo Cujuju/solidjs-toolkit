@@ -146,9 +146,15 @@ export function createPickerElements(
             style={{
               ...commonStyle(),
               cursor: collapsedCell ? 'pointer' : s.editable() ? 'text' : 'default',
+              'touch-action': !collapsedCell && !props.disabled && !props.disableTouchScrub ? 'none' : undefined,
             }}
+            onPointerDown={collapsedCell ? undefined : i.onValuePointerDown}
+            onPointerMove={collapsedCell ? undefined : i.onValuePointerMove}
+            onPointerUp={collapsedCell ? undefined : i.onValuePointerUp}
+            onPointerCancel={collapsedCell ? undefined : i.onValuePointerCancel}
             onClick={() => {
               if (props.disabled) return;
+              if (i.consumeSuppressedClick()) return;
               if (collapsedCell) { s.openEditor(); return; }
               if (s.editable()) s.beginEditing();
             }}
