@@ -523,7 +523,7 @@ export function createReorderList(options: ReorderListOptions) {
         if (distance >= threshold) {
           const currentIds = options.onMove ? options.ids() : ids;
           const currentIndex = currentIds === ids ? sourceIndex : currentIds.indexOf(id);
-          if (currentIndex === -1) return;
+          if (currentIndex === -1) return release();
           activated = true;
           setArmedId(null);
           scrollContainer = options.autoScroll?.();

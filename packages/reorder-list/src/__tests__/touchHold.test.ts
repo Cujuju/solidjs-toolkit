@@ -187,3 +187,26 @@ for (const [name, create] of Object.entries(engines)) {
     });
   });
 }
+
+it('disarms a held list item removed before activation', () => {
+  vi.useFakeTimers();
+  const [ids, setIds] = createSignal(['a', 'b']);
+  const holdMs = 1000;
+  const dispose = createRoot((cleanup) => {
+    const reorder = createReorderList({ ids, onMove: vi.fn(), touchHoldMs: holdMs });
+    const el = mockElement(0, 50);
+    const item = reorder.itemProps('a');
+    item.ref(el);
+    const down = pointer('pointerdown', 25);
+    Object.defineProperty(down, 'target', { value: el });
+    item.onPointerDown(down);
+    vi.advanceTimersByTime(holdMs);
+    expect(reorder.armedId()).toBe('a');
+    setIds(['b']);
+    document.dispatchEvent(pointer('pointermove', 60));
+    expect(reorder.armedId()).toBeNull();
+    return cleanup;
+  });
+  dispose();
+  vi.useRealTimers();
+});

@@ -58,7 +58,7 @@ up in the app's dev server without a re-install or a re-publish:
 ```json
 {
   "dependencies": {
-    "@cujuju/solidjs-color-picker": "link:../../solidjs-color-picker"
+    "@cujuju/solidjs-color-picker": "link:../../solidjs-toolkit/packages/color-picker"
   }
 }
 ```
