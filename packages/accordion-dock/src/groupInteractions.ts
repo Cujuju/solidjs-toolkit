@@ -1,4 +1,4 @@
-import { createReorderList } from '@cujuju/solid-reorder-list';
+import { createReorderList } from '@cujuju/solidjs-reorder-list';
 import { type AccordionOrientation, type AccordionRailSide } from './context.js';
 import { createGroupActions } from './groupActions.js';
 import { createGroupOrder } from './groupOrder.js';

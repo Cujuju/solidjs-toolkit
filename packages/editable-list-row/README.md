@@ -45,7 +45,7 @@ import EditableListRow from '@cujuju/solidjs-editable-list-row';
 | `leadingControl?` | `() => JSX.Element` | Interactive left-side slot (wins over `leadingIcon`). |
 | `busy?` | `() => boolean` | Block new interactions; row dims and sets `aria-busy`. A confirmed delete and a busy-deferred blur commit still complete. |
 | `onContextMenu?` | `(e: MouseEvent) => void` | Right-click handler. |
-| `reorderProps?` | `Record<string, unknown>` | Spread from a reorder library (e.g. `@cujuju/solid-reorder-list`). Adds a drag handle. |
+| `reorderProps?` | `Record<string, unknown>` | Spread from a reorder library (e.g. `@cujuju/solidjs-reorder-list`). Adds a drag handle. |
 | `infoTooltip?` | `string` | Tooltip on the row. |
 | `deleteConfirmTitle?` | `string` | Default `"Delete"`. |
 | `deleteConfirmMessage?` | `string` | Default `Delete "${name}"?`. |

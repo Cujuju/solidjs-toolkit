@@ -6,6 +6,8 @@ Monorepo for Cujuju's SolidJS UI primitives. Each package publishes to npm under
 
 | Package | Summary |
 |---|---|
+| [`@cujuju/solidjs-color-picker`](packages/color-picker) | Color swatch, palette, HSV controls and color conversion utilities. |
+| [`@cujuju/solidjs-reorder-list`](packages/reorder-list) | Pointer and touch reordering for lists and grids. |
 | [`@cujuju/solidjs-hooks`](packages/hooks) | General-purpose Solid hooks — `createClickOutside`, `createEscapeKey`, `createHotkey`, `createLocalStorage`, `createMediaQuery`, `createDebounce`, `createAfterPaint`, `createOutsideScrollDismiss`, observers, persisted Set/Map, async status. **v2.0.0**: renamed all hooks `use*` → `create*` to match SolidJS idiom. |
 | [`@cujuju/solidjs-anchored-popover`](packages/anchored-popover) | Anchored popover primitive — HTML Popover API in manual mode, 8 placements, viewport clamping, parent/child popover coordination, wireable dismiss-skip predicate — `AnchoredPopover`. |
 | [`@cujuju/solidjs-glass`](packages/glass) | Glassmorphism surface system — the `.glass-panel` / `.glass-menu` global surface classes + design tokens, a menu-tint engine, and a drop-in `MenuTintSection` settings panel. |
@@ -34,7 +36,7 @@ Monorepo for Cujuju's SolidJS UI primitives. Each package publishes to npm under
 pnpm add @cujuju/solidjs-pill-toggle
 ```
 
-Each package declares `solid-js >=1.7.0` as a peer dependency. `anchored-popover` and `editable-list-row` additionally peer-depend on `@cujuju/solidjs-hooks ^2.0.0`; `editable-list-flyout` peer-depends on `@cujuju/solidjs-anchored-popover`, `@cujuju/solidjs-editable-list-row`, and `@cujuju/solidjs-hooks`. `glass-menu` and `alert-dialog` peer-depend on `@cujuju/solidjs-glass`; `chip-flyout` peer-depends on `@cujuju/solidjs-glass-menu`, `@cujuju/solidjs-tri-state-chip`, and `@cujuju/solidjs-hooks`; `context-menu` peer-depends on `@cujuju/solidjs-glass-menu` and `@cujuju/solidjs-hooks`; `select-flyout` peer-depends on `@cujuju/solidjs-anchored-popover`, `@cujuju/solidjs-glass-menu`, and `@cujuju/solidjs-hooks`; `pill-date-picker` peer-depends on `@cujuju/solidjs-kv-tooltip`; `accordion-dock` peer-depends on `@cujuju/solidjs-anchored-popover`, `@cujuju/solidjs-context-menu`, `@cujuju/solidjs-hooks`, and `@cujuju/solid-reorder-list >=0.3.0-rc.4`.
+Each package declares `solid-js >=1.7.0` as a peer dependency. `anchored-popover` and `editable-list-row` additionally peer-depend on `@cujuju/solidjs-hooks ^2.0.0`; `editable-list-flyout` peer-depends on `@cujuju/solidjs-anchored-popover`, `@cujuju/solidjs-editable-list-row`, and `@cujuju/solidjs-hooks`. `glass-menu` and `alert-dialog` peer-depend on `@cujuju/solidjs-glass`; `chip-flyout` peer-depends on `@cujuju/solidjs-glass-menu`, `@cujuju/solidjs-tri-state-chip`, and `@cujuju/solidjs-hooks`; `context-menu` peer-depends on `@cujuju/solidjs-glass-menu` and `@cujuju/solidjs-hooks`; `select-flyout` peer-depends on `@cujuju/solidjs-anchored-popover`, `@cujuju/solidjs-glass-menu`, and `@cujuju/solidjs-hooks`; `pill-date-picker` peer-depends on `@cujuju/solidjs-kv-tooltip`; `accordion-dock` peer-depends on `@cujuju/solidjs-anchored-popover`, `@cujuju/solidjs-context-menu`, `@cujuju/solidjs-hooks`, and `@cujuju/solidjs-reorder-list ^0.5.0`.
 
 ## Styles
 

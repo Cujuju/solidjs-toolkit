@@ -1,6 +1,6 @@
 {
   "name": "@cujuju/solidjs-accordion-dock",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Accordion + dock for SolidJS \u2014 vertical disclosure or a horizontal VS-style column dock with a rail, splitters, auto-hide flyouts, pin-to-dock, chained leaves and tear-off windows.",
   "type": "module",
   "main": "./dist/index.js",
@@ -53,7 +53,7 @@
     "@cujuju/solidjs-context-menu": "workspace:^",
     "@cujuju/solidjs-hooks": "workspace:^",
     "solid-js": ">=1.7.0",
-    "@cujuju/solid-reorder-list": ">=0.3.0-rc.4"
+    "@cujuju/solidjs-reorder-list": "workspace:^"
   },
   "scripts": {
     "test": "vitest run",
@@ -70,7 +70,7 @@
     "jsdom": "^26.1.0",
     "vite-plugin-solid": "^2.11.12",
     "vitest": "^4.1.12",
-    "@cujuju/solid-reorder-list": "^0.3.0"
+    "@cujuju/solidjs-reorder-list": "workspace:^"
   },
   "publishConfig": {
     "access": "public"

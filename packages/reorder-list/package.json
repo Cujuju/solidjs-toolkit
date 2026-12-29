@@ -1,0 +1,62 @@
+{
+  "name": "@cujuju/solidjs-reorder-list",
+  "version": "0.5.0",
+  "description": "Drag-to-reorder primitives for SolidJS — single-axis or 2-D grid, variable-height items, edge-overlap collision.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "cujuju-source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "solid": "./src/index.ts",
+      "import": "./dist/index.js"
+    },
+    "./css": "./src/reorder.css"
+  },
+  "files": [
+    "src",
+    "!src/__tests__",
+    "dist"
+  ],
+  "sideEffects": [
+    "**/*.css"
+  ],
+  "license": "MIT",
+  "author": "Cujuju",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Cujuju/solidjs-toolkit.git",
+    "directory": "packages/reorder-list"
+  },
+  "homepage": "https://github.com/Cujuju/solidjs-toolkit/tree/main/packages/reorder-list",
+  "bugs": "https://github.com/Cujuju/solidjs-toolkit/issues",
+  "keywords": [
+    "solidjs",
+    "solid",
+    "drag",
+    "reorder",
+    "sortable",
+    "dnd",
+    "primitive"
+  ],
+  "peerDependencies": {
+    "solid-js": ">=1.7.0"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "build": "vite build && node ../_shared/checkNodeNext.mjs",
+    "prepublishOnly": "pnpm run build"
+  },
+  "devDependencies": {
+    "@testing-library/jest-dom": "^6.9.1",
+    "jsdom": "^29.0.2",
+    "vite-plugin-solid": "^2.11.12",
+    "vitest": "^4.1.12"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

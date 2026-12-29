@@ -23,13 +23,13 @@ breadcrumb over the open sequence, and **tear-off** into a second browser window
 ```sh
 pnpm add @cujuju/solidjs-accordion-dock \
   @cujuju/solidjs-anchored-popover @cujuju/solidjs-context-menu \
-  @cujuju/solidjs-hooks @cujuju/solid-reorder-list
+  @cujuju/solidjs-hooks @cujuju/solidjs-reorder-list
 ```
 
 Peer dependencies: `solid-js >= 1.7.0`, plus the four toolkit packages above —
 the popover anchors auto-hide flyouts, the context menu backs the panel and rail
 overflow menus, hooks supplies the resize/after-paint primitives, and
-`@cujuju/solid-reorder-list` (`>= 0.3.0-rc.4`) is the drag-to-reorder engine
+`@cujuju/solidjs-reorder-list` (`^0.5.0`) is the drag-to-reorder engine
 behind both the rail and the columns.
 
 > `solid-reorder-list` was VENDORED into this package as a verbatim copy until

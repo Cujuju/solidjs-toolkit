@@ -1,0 +1,65 @@
+{
+  "name": "@cujuju/solidjs-color-picker",
+  "version": "0.5.0",
+  "description": "TradingView-style color picker for SolidJS — canvas-based HSV controls, palette grid, alpha support, EyeDropper API, zero dependencies.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "cujuju-source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "solid": "./src/index.ts",
+      "import": "./dist/index.js"
+    },
+    "./utils": {
+      "cujuju-source": "./src/utils.ts",
+      "types": "./dist/utils.d.ts",
+      "solid": "./src/utils.ts",
+      "import": "./dist/utils.js"
+    }
+  },
+  "files": [
+    "src",
+    "!src/__tests__",
+    "dist"
+  ],
+  "sideEffects": false,
+  "license": "MIT",
+  "author": "Cujuju",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Cujuju/solidjs-toolkit.git",
+    "directory": "packages/color-picker"
+  },
+  "homepage": "https://github.com/Cujuju/solidjs-toolkit/tree/main/packages/color-picker",
+  "bugs": "https://github.com/Cujuju/solidjs-toolkit/issues",
+  "keywords": [
+    "solidjs",
+    "solid",
+    "color-picker",
+    "tradingview",
+    "hsv",
+    "canvas",
+    "palette"
+  ],
+  "peerDependencies": {
+    "solid-js": ">=1.7.0"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "build": "vite build && node ../_shared/checkNodeNext.mjs",
+    "prepublishOnly": "pnpm run build"
+  },
+  "devDependencies": {
+    "@testing-library/jest-dom": "^6.9.1",
+    "jsdom": "^29.0.2",
+    "vite-plugin-solid": "^2.11.12",
+    "vitest": "^4.1.12"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}
