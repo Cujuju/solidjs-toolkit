@@ -14,6 +14,8 @@ import { HooksPage } from './pages/HooksPage';
 import { KvTooltipPage } from './pages/KvTooltipPage';
 import { PillDatePickerPage } from './pages/PillDatePickerPage';
 import { PillNumberPickerPage } from './pages/PillNumberPickerPage';
+import { ColorPickerPage } from './pages/ColorPickerPage';
+import { ReorderListPage } from './pages/ReorderListPage';
 import { PillTogglePage } from './pages/PillTogglePage';
 import { SegButtonsPage } from './pages/SegButtonsPage';
 import { SelectFlyoutPage } from './pages/SelectFlyoutPage';
@@ -62,6 +64,8 @@ const PAGES: [Page, ...Page[]] = [
   { id: 'editable-list-row', blurb: 'rename / delete row', component: EditableListRowPage },
   { id: 'collapsible', blurb: 'disclosure section', component: CollapsiblePage },
   { id: 'seg-buttons', blurb: 'segmented control', component: SegButtonsPage },
+  { id: 'color-picker', blurb: 'swatch + HSV palette', component: ColorPickerPage },
+  { id: 'reorder-list', blurb: 'drag to reorder', component: ReorderListPage },
   { id: 'pill-toggle', blurb: 'switch', component: PillTogglePage },
   { id: 'hold-action', blurb: 'press-and-hold', component: HoldActionPage },
   { id: 'glass-menu', blurb: 'menu surface', component: GlassMenuPage },

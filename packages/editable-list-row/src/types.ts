@@ -45,7 +45,7 @@ export interface EditableListRowProps {
   busy?: () => boolean;
   /** Right-click handler. */
   onContextMenu?: (e: MouseEvent) => void;
-  /** Spreadable props from a reorder library (e.g. `@cujuju/solid-reorder-list`
+  /** Spreadable props from a reorder library (e.g. `@cujuju/solidjs-reorder-list`
    *  itemProps). When present, a drag handle renders on the left. */
   reorderProps?: Record<string, unknown>;
   /** Tooltip text for the row container. */

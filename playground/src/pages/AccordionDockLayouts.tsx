@@ -107,7 +107,7 @@ export function AccordionDockLayouts({ log }: { log: EventLogApi }): JSX.Element
         the strip. <code>Alt+↑</code> / <code>Alt+↓</code> does the same from the
         keyboard, always: a drag-only affordance is unreachable, not merely awkward.
         Order persists with the open/pinned state, and <code>onOrderChange</code> reports
-        it. The drag itself is your own <code>@cujuju/solid-reorder-list</code> primitive
+        it. The drag itself is your own <code>@cujuju/solidjs-reorder-list</code> primitive
         — vendored into <code>src/vendor/</code> because it is not on npm yet, and to be
         replaced by a real dependency once it is. Turn it off with
         <code> reorderable={'{false}'}</code>.

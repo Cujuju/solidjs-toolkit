@@ -1,4 +1,4 @@
-import { createReorderList } from '@cujuju/solid-reorder-list';
+import { createReorderList } from '@cujuju/solidjs-reorder-list';
 import type { AccordionGroupProps } from './AccordionGroup.types.js';
 import { type AutoHideApi } from './autoHide.js';
 import {
