@@ -17,6 +17,16 @@ GitHub Issues on `Cujuju/solidjs-toolkit` (public).
 - Active: `gh issue list --repo Cujuju/solidjs-toolkit --state open`.
   On fire: `--label p1 --label p2`. Per arc: `--label arc/<slug> --state all`.
 
+## Verify
+
+- Before committing run `node ~/.claude/skills/cujuju/portfolio/verify.mjs` from the root, not `pnpm test`.
+  `--explain` previews, `--full` checks every package.
+- `verify.config.mjs` typechecks and tests each changed package plus every package that uses it. Root files,
+  the lockfile and `packages/_shared` run everything; Markdown and `.github/` run no package.
+- CI runs everything on each pull request, and `publish-all` does before publishing.
+- `playground/e2e` (Playwright) runs in none of these. Run `pnpm --filter playground test:e2e` when you
+  change what it covers.
+
 ## Toolchain
 
 - **WSL sessions**: the `pnpm` on PATH is a Windows binary and fails on `/mnt/e`. Always
