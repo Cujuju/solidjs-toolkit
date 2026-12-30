@@ -8,3 +8,9 @@ packages:
 allowBuilds:
   # Its postinstall checks the platform binary Vite runs.
   esbuild: true
+
+overrides:
+  # GHSA-wp8c-jm64-5g84: fixed only in parse5 8.1.1, and neither parent has a release on it in range.
+  # Drop each once its parent declares parse5 ^8.1.1 or later.
+  babel-plugin-jsx-dom-expressions>parse5: ^8.1.1
+  jsdom@26>parse5: ^8.1.1

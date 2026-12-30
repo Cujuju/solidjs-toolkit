@@ -5,6 +5,7 @@ dist/
 *.log
 .turbo/
 .vite/
+.vitest/
 coverage/
 .npmrc
 
